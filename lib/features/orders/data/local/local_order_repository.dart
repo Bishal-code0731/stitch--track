@@ -10,6 +10,7 @@ import '../../domain/entities/order_exceptions.dart';
 import '../../domain/entities/order_pricing.dart';
 import '../../domain/entities/order_requests.dart';
 import '../../domain/repositories/order_repository.dart';
+import '../../../notifications/domain/message_template.dart';
 import 'order_mappers.dart';
 
 /// Drift-backed [OrderRepository] — the only implementation before Phase 09.
@@ -155,9 +156,63 @@ class LocalOrderRepository implements OrderRepository {
         );
       }
 
+      // Pending WhatsApp confirmation — the real send happens in Phase 09.
+      if (request.sendWhatsApp) {
+        await _queueConfirmation(orderId, orderNo, request.customerId);
+      }
+
+      await _db.auditLogDao.insertRow(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          userId: request.createdBy,
+          action: 'order.create',
+          entityType: 'order',
+          entityId: orderId,
+          branchId: Value(request.branchId),
+          deviceId: AppConfig.localDeviceId,
+          timestamp: request.orderDate,
+        ),
+      );
+
       final created = await getOrderById(orderId);
       return created!;
     });
+  }
+
+  /// Writes a `scheduled` WhatsApp row rendered from the active order-confirmed template.
+  Future<void> _queueConfirmation(
+    String orderId,
+    String orderNo,
+    String customerId,
+  ) async {
+    final templates = await _db.whatsAppTemplateDao.getAll();
+    final template = templates
+        .where(
+          (t) => t.isActive && t.eventType == WhatsAppEventType.orderConfirmed,
+        )
+        .firstOrNull;
+    final customer = await _db.customerDao.getById(customerId);
+    final shop = (await _db.shopProfileDao.getAll()).firstOrNull;
+    final body = renderMessageTemplate(
+      template?.bodyEn ?? 'Your order {order_no} is confirmed.',
+      {
+        'customer_name': customer?.name ?? '',
+        'order_no': orderNo,
+        'shop_name': shop?.shopName ?? '',
+      },
+    );
+    await _db.notificationDao.insertRow(
+      NotificationsCompanion.insert(
+        id: _uuid.v4(),
+        orderId: orderId,
+        channel: MessageChannel.whatsapp,
+        triggerType: WhatsAppEventType.orderConfirmed.name,
+        templateId: Value(template?.id),
+        body: body,
+        status: MessageStatus.scheduled,
+        retryCount: 0,
+      ),
+    );
   }
 
   @override

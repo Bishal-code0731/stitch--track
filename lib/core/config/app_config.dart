@@ -30,6 +30,11 @@ abstract final class AppConfig {
   /// Human-facing order-number prefix (`#TS-1042`), per the design.
   static const String orderNoPrefix = '#TS-';
 
+  // Audit
+
+  /// Device id stamped on local `AuditLog` rows until Phase 09 registers real devices.
+  static const String localDeviceId = 'local-device';
+
   // Feature flags
 
   /// Master switch for barcode scanning (real implementation lands Phase 01+).

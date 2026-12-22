@@ -14,7 +14,10 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/utils/numerals.dart';
 import '../../../../core/widgets/app_avatar.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../branches/presentation/providers/branch_providers.dart';
 import '../../domain/entities/garment_template_entity.dart';
+import '../../domain/entities/order_entity.dart';
 import '../../domain/entities/order_pricing.dart';
 import '../providers/order_providers.dart';
 import '../providers/order_wizard_provider.dart';
@@ -31,6 +34,65 @@ class NewOrderReviewScreen extends ConsumerStatefulWidget {
 
 class _NewOrderReviewScreenState extends ConsumerState<NewOrderReviewScreen> {
   int? _expanded; // uid of the expanded garment card
+  bool _submitting = false;
+
+  /// Persists the draft via `createOrder`, then shows the success sheet.
+  Future<void> _confirm(Map<String, GarmentTemplateEntity> byId) async {
+    if (_submitting) return;
+    final wizard = ref.read(orderWizardProvider);
+    final user = ref.read(authSessionProvider).value;
+    if (wizard.customer == null || wizard.garments.isEmpty || user == null) {
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final branchId = await ref.read(writeBranchIdProvider.future);
+      if (branchId == null) throw StateError('No branch to write to');
+      final created = await ref
+          .read(orderRepositoryProvider)
+          .createOrder(
+            buildOrderRequest(
+              wizard,
+              templates: byId,
+              branchId: branchId,
+              createdBy: user.id,
+              now: DateTime.now(),
+            ),
+          );
+      if (!mounted) return;
+      await _showSuccess(created.order, wizard.sendWhatsApp, user.roleName);
+    } catch (_) {
+      if (mounted) showAppToast(context, 'review_create_failed'.tr());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _showSuccess(
+    OrderEntity order,
+    bool whatsApp,
+    String roleName,
+  ) async {
+    final action = await showModalBottomSheet<_SuccessAction>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: AppColors.surface,
+      barrierColor: const Color(0x800F172A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (_) => _SuccessSheet(orderNo: order.orderNo, whatsApp: whatsApp),
+    );
+    // Draft is cleared only after the sheet closes so the review stays visible behind it.
+    if (!mounted) return;
+    ref.read(orderWizardProvider.notifier).reset();
+    if (action == _SuccessAction.newOrder) {
+      context.go(Routes.newOrder);
+    } else {
+      context.go(shellRouteForRole(roleName));
+    }
+  }
 
   @override
   void initState() {
@@ -149,8 +211,8 @@ class _NewOrderReviewScreenState extends ConsumerState<NewOrderReviewScreen> {
             ),
             _Footer(
               total: formatMoney(pricing.total, locale),
-              onConfirm: () =>
-                  showAppToast(context, 'auth_account_coming_soon'.tr()),
+              busy: _submitting,
+              onConfirm: () => _confirm(byId),
             ),
           ],
         ),
@@ -1045,10 +1107,15 @@ class _WhatsAppCard extends StatelessWidget {
 // Footer
 
 class _Footer extends StatelessWidget {
-  const _Footer({required this.total, required this.onConfirm});
+  const _Footer({
+    required this.total,
+    required this.onConfirm,
+    this.busy = false,
+  });
 
   final String total;
   final VoidCallback onConfirm;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -1092,33 +1159,204 @@ class _Footer extends StatelessWidget {
               borderRadius: BorderRadius.circular(15),
               child: InkWell(
                 borderRadius: BorderRadius.circular(15),
-                onTap: onConfirm,
+                onTap: busy ? null : onConfirm,
                 child: SizedBox(
                   height: 54,
                   child: Center(
+                    child: busy
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.6,
+                              color: AppColors.navyDark,
+                            ),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.check,
+                                size: 20,
+                                color: AppColors.navyDark,
+                              ),
+                              const SizedBox(width: 9),
+                              Text(
+                                'review_confirm'.tr(),
+                                style: const TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.navyDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Success sheet (mockup "success overlay")
+
+enum _SuccessAction { newOrder, viewOrder }
+
+class _SuccessSheet extends StatelessWidget {
+  const _SuccessSheet({required this.orderNo, required this.whatsApp});
+
+  final String orderNo;
+  final bool whatsApp;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomPad),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 5,
+            margin: const EdgeInsets.only(top: 4, bottom: 18),
+            decoration: BoxDecoration(
+              color: const Color(0xFFD5DBE6),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: StatusColors.ready.chipBackground,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.check,
+              size: 40,
+              color: StatusColors.ready.color,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'review_ok_title'.tr(),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'review_ok_sub'.tr(namedArgs: {'no': orderNo}),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.mutedText,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (whatsApp)
+            Container(
+              margin: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: StatusColors.whatsapp.chipBackground,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.chat_bubble_outline,
+                    size: 16,
+                    color: StatusColors.whatsapp.color,
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      'review_ok_wa'.tr(),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: StatusColors.whatsapp.color,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      side: const BorderSide(
+                        color: AppColors.hairline,
+                        width: 1.5,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      foregroundColor: AppColors.navy,
+                    ),
+                    onPressed: () =>
+                        Navigator.of(context).pop(_SuccessAction.newOrder),
+                    child: Text(
+                      'review_ok_new'.tr(),
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      backgroundColor: AppColors.navy,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () =>
+                        Navigator.of(context).pop(_SuccessAction.viewOrder),
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.check,
-                          size: 20,
-                          color: AppColors.navyDark,
-                        ),
-                        const SizedBox(width: 9),
-                        Text(
-                          'review_confirm'.tr(),
-                          style: const TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.navyDark,
+                        Flexible(
+                          child: Text(
+                            'review_ok_view'.tr(),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 7),
+                        const Icon(Icons.chevron_right, size: 18),
                       ],
                     ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ],
       ),

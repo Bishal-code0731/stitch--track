@@ -311,5 +311,12 @@
   "addcustomer_phone_required": "मुख्य फोन आवश्यक छ",
   "addcustomer_badge_required": "आवश्यक",
   "addcustomer_badge_primary": "मुख्य",
-  "addcustomer_badge_optional": "वैकल्पिक"
+  "addcustomer_badge_optional": "वैकल्पिक",
+
+  "review_ok_title": "अर्डर पुष्टि भयो!",
+  "review_ok_sub": "अर्डर {no} बनाइयो",
+  "review_ok_wa": "WhatsApp पुष्टि पठाइयो",
+  "review_ok_view": "अर्डर हेर्नुहोस्",
+  "review_ok_new": "नयाँ अर्डर",
+  "review_create_failed": "अर्डर बनाउन सकिएन। फेरि प्रयास गर्नुहोस्।"
 }

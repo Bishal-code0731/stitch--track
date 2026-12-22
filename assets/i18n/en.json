@@ -311,5 +311,12 @@
   "addcustomer_phone_required": "Primary phone is required",
   "addcustomer_badge_required": "Required",
   "addcustomer_badge_primary": "Primary",
-  "addcustomer_badge_optional": "Optional"
+  "addcustomer_badge_optional": "Optional",
+
+  "review_ok_title": "Order confirmed!",
+  "review_ok_sub": "Order {no} has been created",
+  "review_ok_wa": "WhatsApp confirmation sent",
+  "review_ok_view": "View order",
+  "review_ok_new": "New order",
+  "review_create_failed": "Couldn't create the order. Try again."
 }

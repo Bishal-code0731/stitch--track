@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/database/enums.dart';
 import '../../../customers/domain/entities/customer_entity.dart';
+import '../../domain/entities/garment_template_entity.dart';
 import '../../domain/entities/measurement_utils.dart';
+import '../../domain/entities/order_requests.dart';
 
 /// One garment line the wizard is building (Step 2 Garments).
 @immutable
@@ -225,6 +227,40 @@ class OrderWizardController extends Notifier<OrderWizardState> {
       ],
     );
   }
+}
+
+/// Turns the finished wizard draft into the single `createOrder` request; prices come from the template catalog.
+NewOrderRequest buildOrderRequest(
+  OrderWizardState wizard, {
+  required Map<String, GarmentTemplateEntity> templates,
+  required String branchId,
+  required String createdBy,
+  required DateTime now,
+}) {
+  final customer = wizard.customer;
+  if (customer == null) throw StateError('Wizard has no customer');
+  return NewOrderRequest(
+    customerId: customer.id,
+    branchId: branchId,
+    createdBy: createdBy,
+    orderDate: now,
+    trialDate: wizard.trialDate,
+    deliveryDate: wizard.deliveryDate ?? now.add(const Duration(days: 14)),
+    discount: wizard.discount,
+    advanceAmount: wizard.advanceAmount,
+    advanceMode: wizard.advanceAmount > 0 ? wizard.advanceMode : null,
+    sendWhatsApp: wizard.sendWhatsApp,
+    items: [
+      for (final g in wizard.garments)
+        NewOrderItem(
+          garmentTemplateId: g.templateId,
+          quantity: g.quantity,
+          measurementsJson: encodeMeasurements(g.measurements, wizard.unit),
+          price: templates[g.templateId]?.basePrice ?? 0,
+          notes: g.note.trim().isEmpty ? null : g.note.trim(),
+        ),
+    ],
+  );
 }
 
 final orderWizardProvider =
