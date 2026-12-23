@@ -469,5 +469,25 @@
   "act_msg_queued_sub": "पठाउन बाँकी",
 
   "act_pay_advance": "पेस्की",
-  "act_pay_balance": "बाँकी रकम"
+  "act_pay_balance": "बाँकी रकम",
+
+  "cust_title": "ग्राहक",
+  "cust_not_found": "ग्राहक भेटिएन",
+  "cust_call": "कल",
+  "cust_whatsapp": "WhatsApp",
+  "cust_orders": "अर्डर",
+  "cust_spent": "कुल खर्च",
+  "cust_since": "ग्राहक देखि",
+  "cust_regular": "नियमित",
+  "cust_tab_orders": "अर्डर",
+  "cust_tab_measurements": "नाप",
+  "cust_tab_details": "विवरण",
+  "cust_no_orders": "अहिलेसम्म अर्डर छैन",
+  "cust_meas_hint": "नयाँ अर्डरमा स्वतः भरिन्छ।",
+  "cust_no_meas": "अहिलेसम्म नाप राखिएको छैन",
+  "cust_primary_phone": "मुख्य फोन",
+  "cust_alt_phone": "वैकल्पिक फोन",
+  "cust_address": "ठेगाना",
+  "cust_notes": "टिप्पणी",
+  "cust_new_order": "नयाँ अर्डर"
 }

@@ -469,5 +469,25 @@
   "act_msg_queued_sub": "Waiting to send",
 
   "act_pay_advance": "advance",
-  "act_pay_balance": "balance"
+  "act_pay_balance": "balance",
+
+  "cust_title": "Customer",
+  "cust_not_found": "Customer not found",
+  "cust_call": "Call",
+  "cust_whatsapp": "WhatsApp",
+  "cust_orders": "Orders",
+  "cust_spent": "Total spent",
+  "cust_since": "Customer since",
+  "cust_regular": "Regular",
+  "cust_tab_orders": "Orders",
+  "cust_tab_measurements": "Measurements",
+  "cust_tab_details": "Details",
+  "cust_no_orders": "No orders yet",
+  "cust_meas_hint": "Auto-filled when creating a new order.",
+  "cust_no_meas": "No measurements recorded yet",
+  "cust_primary_phone": "Primary phone",
+  "cust_alt_phone": "Alternate phone",
+  "cust_address": "Address",
+  "cust_notes": "Notes",
+  "cust_new_order": "New order"
 }

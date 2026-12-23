@@ -59,6 +59,10 @@ abstract interface class OrderRepository {
     required String sentBy,
   });
 
+  /// The customer's latest measurements per garment type (newest first),
+  /// taken from non-cancelled order history.
+  Future<List<SavedMeasurement>> savedMeasurementsFor(String customerId);
+
   Future<LastMeasurements?> lastMeasurementsFor({
     required String customerId,
     required String templateId,
@@ -68,5 +72,19 @@ abstract interface class OrderRepository {
 class LastMeasurements {
   const LastMeasurements({required this.values, required this.orderDate});
   final Map<String, double> values;
+  final DateTime orderDate;
+}
+
+/// Latest recorded measurements of one garment type for a customer.
+class SavedMeasurement {
+  const SavedMeasurement({
+    required this.templateId,
+    required this.values,
+    required this.unit,
+    required this.orderDate,
+  });
+  final String templateId;
+  final Map<String, double> values;
+  final GarmentUnit unit;
   final DateTime orderDate;
 }

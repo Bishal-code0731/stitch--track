@@ -22,6 +22,11 @@ abstract final class AppConfig {
 
   static const double defaultVatRate = 0.13;
 
+  // Customers
+
+  /// Non-cancelled orders needed for the "Regular" badge on a customer profile.
+  static const int regularCustomerMinOrders = 3;
+
   // Order numbering
 
   /// First order number issued when the shop has no orders yet, so the first order is `#TS-1001`.

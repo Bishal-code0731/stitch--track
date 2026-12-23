@@ -28,6 +28,7 @@ import '../../domain/entities/stage_timeline.dart';
 import '../providers/order_bundle_provider.dart';
 import '../providers/order_providers.dart';
 import '../providers/orders_list_provider.dart';
+import '../widgets/measurement_grid.dart';
 import '../widgets/reassign_branch_sheet.dart';
 import '../widgets/stage_pill.dart';
 import 'new_order_measurements_screen.dart' show measurementFieldLabel;
@@ -124,6 +125,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   bundle: b,
                   branchName: isAdmin ? b.branch?.name(lang) : null,
                   onCall: () => _call(b),
+                  onCustomer: () =>
+                      context.push(Routes.customerProfile(b.order.customerId)),
                   onWhatsApp: () => _sendUpdate(b, reminder: false),
                 ),
               ),
@@ -343,8 +346,12 @@ class _Hero extends StatelessWidget {
     required this.bundle,
     required this.onCall,
     required this.onWhatsApp,
+    required this.onCustomer,
     this.branchName,
   });
+
+  /// Opens the customer's profile (tap on avatar/name).
+  final VoidCallback onCustomer;
 
   final OrderBundle bundle;
   final VoidCallback onCall;
@@ -385,73 +392,80 @@ class _Hero extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 23,
-            backgroundColor: Colors.white.withValues(alpha: 0.16),
-            child: Text(
-              initials,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
+          GestureDetector(
+            onTap: onCustomer,
+            child: CircleAvatar(
+              radius: 23,
+              backgroundColor: Colors.white.withValues(alpha: 0.16),
+              child: Text(
+                initials,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                ),
               ),
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onCustomer,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    StagePill(status: bundle.order.status, compact: true),
-                    if (branchName != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.storefront_outlined,
-                              size: 13,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              branchName!,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      StagePill(status: bundle.order.status, compact: true),
+                      if (branchName != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.storefront_outlined,
+                                size: 13,
                                 color: Colors.white,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 5),
+                              Text(
+                                branchName!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -952,94 +966,17 @@ class _MeasureTab extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                _MeasureGrid(item: item, locale: locale),
+                MeasurementGrid(
+                  values: parseMeasurementValues(item.measurementsJson),
+                  unit: parseMeasurementUnit(item.measurementsJson),
+                  locale: locale,
+                ),
               ],
             ),
           ),
           const SizedBox(height: 14),
         ],
       ],
-    );
-  }
-}
-
-class _MeasureGrid extends StatelessWidget {
-  const _MeasureGrid({required this.item, required this.locale});
-
-  final OrderItemEntity item;
-  final Locale locale;
-
-  @override
-  Widget build(BuildContext context) {
-    final values = parseMeasurementValues(item.measurementsJson);
-    final unit =
-        (parseMeasurementUnit(item.measurementsJson) == GarmentUnit.inch
-                ? 'measure_in_abbr'
-                : 'measure_cm_abbr')
-            .tr();
-    if (values.isEmpty) {
-      return Text(
-        'detail_no_measure'.tr(),
-        style: const TextStyle(color: AppColors.faintText),
-      );
-    }
-    return LayoutBuilder(
-      builder: (_, c) {
-        final w = (c.maxWidth - 16) / 3;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final e in values.entries)
-              Container(
-                width: w,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      measurementFieldLabel(e.key),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.mutedText,
-                      ),
-                    ),
-                    Text.rich(
-                      TextSpan(
-                        text: numerals(_fmt(e.value), locale),
-                        children: [
-                          TextSpan(
-                            text: ' $unit',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.faintText,
-                            ),
-                          ),
-                        ],
-                      ),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
     );
   }
 }

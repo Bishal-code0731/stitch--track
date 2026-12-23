@@ -574,6 +574,34 @@ class LocalOrderRepository implements OrderRepository {
   }
 
   @override
+  Future<List<SavedMeasurement>> savedMeasurementsFor(String customerId) async {
+    final orders =
+        (await _db.orderDao.getAll())
+            .where(
+              (o) =>
+                  o.customerId == customerId &&
+                  o.status != OrderStatus.cancelled,
+            )
+            .toList()
+          ..sort((a, b) => b.orderDate.compareTo(a.orderDate));
+    final seen = <String, SavedMeasurement>{};
+    for (final order in orders) {
+      for (final item in await _db.orderItemDao.getByOrder(order.id)) {
+        if (seen.containsKey(item.garmentTemplateId)) continue;
+        final values = parseMeasurementValues(item.measurementsJson);
+        if (values.isEmpty) continue;
+        seen[item.garmentTemplateId] = SavedMeasurement(
+          templateId: item.garmentTemplateId,
+          values: values,
+          unit: parseMeasurementUnit(item.measurementsJson),
+          orderDate: order.orderDate,
+        );
+      }
+    }
+    return seen.values.toList();
+  }
+
+  @override
   Future<LastMeasurements?> lastMeasurementsFor({
     required String customerId,
     required String templateId,
