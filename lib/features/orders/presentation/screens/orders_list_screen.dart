@@ -18,6 +18,7 @@ import '../../../branches/presentation/providers/branch_providers.dart';
 import '../../domain/entities/order_sort.dart';
 import '../providers/order_providers.dart';
 import '../providers/orders_list_provider.dart';
+import '../widgets/reassign_branch_sheet.dart';
 import '../widgets/stage_pill.dart';
 
 /// Orders list with search, filter sheet, sort and overdue colouring (built to `All Orders (Admin).html`).
@@ -447,36 +448,12 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> {
     List<BranchEntity> branches,
     String lang,
   ) async {
-    final picked = await _showSheet<BranchEntity>(
+    final picked = await showReassignBranchSheet(
       context,
-      title: 'orders_reassign_title'.tr(),
-      child: Builder(
-        builder: (ctx) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'orders_reassign_sub'.tr(namedArgs: {'id': row.order.orderNo}),
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: AppColors.mutedText,
-              ),
-            ),
-            const SizedBox(height: 16),
-            for (final b in branches.where((b) => b.isActive)) ...[
-              _OptionRow(
-                label: b.name(lang),
-                selected: b.id == row.order.branchId,
-                icon: Icons.storefront_outlined,
-                onTap: () {
-                  if (b.id != row.order.branchId) Navigator.of(ctx).pop(b);
-                },
-              ),
-              const SizedBox(height: 9),
-            ],
-          ],
-        ),
-      ),
+      orderNo: row.order.orderNo,
+      currentBranchId: row.order.branchId,
+      branches: branches,
+      lang: lang,
     );
     if (picked == null) return;
     final user = ref.read(authSessionProvider).value;
@@ -896,13 +873,11 @@ class _OptionRow extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.icon,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -923,10 +898,6 @@ class _OptionRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              if (icon != null) ...[
-                Icon(icon, size: 20, color: AppColors.navy),
-                const SizedBox(width: 12),
-              ],
               Expanded(
                 child: Text(
                   label,

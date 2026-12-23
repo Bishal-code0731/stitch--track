@@ -1,4 +1,5 @@
 import '../../../../core/database/enums.dart';
+import '../entities/order_activity.dart';
 import '../entities/order_entity.dart';
 import '../entities/order_requests.dart';
 import '../entities/stage_timeline.dart';
@@ -47,6 +48,9 @@ abstract interface class OrderRepository {
     required String measurementsJson,
     required String changedBy,
   });
+
+  /// Audit trail + message history for the Admin Activity tab.
+  Future<OrderActivity> getActivity(String orderId);
 
   /// Queues a WhatsApp message to the order's customer for [event].
   Future<void> sendCustomerUpdate({

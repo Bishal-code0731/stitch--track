@@ -445,5 +445,29 @@
   "detail_save": "Save",
   "detail_save_failed": "Couldn't save. Try again.",
   "detail_measure_saved": "Measurements updated",
-  "detail_trial_after_delivery": "Trial must be on or before delivery"
+  "detail_trial_after_delivery": "Trial must be on or before delivery",
+
+  "detail_tab_activity": "Activity",
+  "act_audit": "Audit trail",
+  "act_messages": "WhatsApp messages",
+  "act_none": "No activity yet",
+  "act_no_messages": "No messages sent for this order",
+  "act_created": "Created order · {br}",
+  "act_stage": "Moved {g} to {st}",
+  "act_measure": "Edited measurements · {g}",
+  "act_updated": "Updated order details",
+  "act_payment": "Collected {type} {amt} ({mode})",
+  "act_moved": "Moved order to {br}",
+  "act_cancelled": "Cancelled order",
+  "act_role_admin": "Admin",
+  "act_role_counter": "Counter",
+  "act_role_worker": "Worker",
+  "act_msg_scheduled": "Queued",
+  "act_msg_delivered": "Delivered",
+  "act_msg_read": "Read",
+  "act_msg_failed": "Failed",
+  "act_msg_queued_sub": "Waiting to send",
+
+  "act_pay_advance": "advance",
+  "act_pay_balance": "balance"
 }

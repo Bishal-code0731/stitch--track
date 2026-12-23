@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/enums.dart';
+import '../../domain/entities/order_activity.dart';
 import '../../domain/entities/order_entity.dart';
 import '../../domain/entities/measurement_utils.dart';
 import '../../domain/entities/order_exceptions.dart';
@@ -213,6 +214,17 @@ class LocalOrderRepository implements OrderRepository {
     event: WhatsAppEventType.orderConfirmed,
   );
 
+  /// Stage wording used inside customer messages (template bodies are English).
+  static const _stageForCustomer = {
+    OrderStatus.booked: 'booked',
+    OrderStatus.cutting: 'in cutting',
+    OrderStatus.stitching: 'being stitched',
+    OrderStatus.trial: 'ready for trial',
+    OrderStatus.ready: 'ready for pickup',
+    OrderStatus.delivered: 'delivered',
+    OrderStatus.cancelled: 'cancelled',
+  };
+
   /// Default bodies when no active template exists for an event.
   static const _fallbackBodies = {
     WhatsAppEventType.orderConfirmed: 'Your order {order_no} is confirmed.',
@@ -309,6 +321,82 @@ class LocalOrderRepository implements OrderRepository {
     });
   }
 
+  /// Audit action → activity kind. Stage moves come from status history instead.
+  static ActivityKind _kindOf(String action) => switch (action) {
+    'order.create' || 'create' => ActivityKind.create,
+    'order.reassign_branch' => ActivityKind.branchMove,
+    'order.cancel' => ActivityKind.cancel,
+    'order.update' || 'order_item.update_measurements' => ActivityKind.edit,
+    _ => ActivityKind.other,
+  };
+
+  @override
+  Future<OrderActivity> getActivity(String orderId) async {
+    final items = await _db.orderItemDao.getByOrder(orderId);
+    final itemIds = {for (final i in items) i.id};
+    final users = {for (final u in await _db.userDao.getAll()) u.id: u};
+    final roles = {for (final r in await _db.roleDao.getAll()) r.id: r.name};
+    String nameOf(String id) => users[id]?.name ?? id;
+    String roleOf(String id) => roles[users[id]?.roleId] ?? '';
+
+    final entries = <ActivityEntry>[
+      // Audit rows for the order or its garments. Stage audits are skipped:
+      // the status history below records the same move with its target stage.
+      for (final a in await _db.auditLogDao.getAll())
+        if ((a.entityId == orderId || itemIds.contains(a.entityId)) &&
+            a.action != 'advance_stage')
+          ActivityEntry(
+            kind: _kindOf(a.action),
+            action: a.action,
+            actorName: nameOf(a.userId),
+            actorRole: roleOf(a.userId),
+            at: a.timestamp,
+            orderItemId: itemIds.contains(a.entityId) ? a.entityId : null,
+            branchId: a.branchId,
+          ),
+      for (final h in await getStatusHistory(orderId))
+        ActivityEntry(
+          kind: ActivityKind.stage,
+          action: 'stage',
+          actorName: nameOf(h.changedBy),
+          actorRole: roleOf(h.changedBy),
+          at: h.changedAt,
+          orderItemId: h.orderItemId,
+          toStage: h.toStatus,
+        ),
+      for (final p in await _db.paymentDao.getByOrder(orderId))
+        ActivityEntry(
+          kind: ActivityKind.payment,
+          action: 'payment',
+          actorName: nameOf(p.collectedBy),
+          actorRole: roleOf(p.collectedBy),
+          at: p.collectedAt,
+          amount: p.amount,
+          paymentMode: p.mode,
+          paymentType: p.type,
+        ),
+    ]..sort((a, b) => b.at.compareTo(a.at));
+
+    final messages =
+        [
+          for (final n in await _db.notificationDao.getByOrder(orderId))
+            OrderMessage(
+              id: n.id,
+              channel: n.channel,
+              triggerType: n.triggerType,
+              body: n.body,
+              status: n.status,
+              sentAt: n.sentAt,
+            ),
+        ]..sort((a, b) {
+          // Queued (no sentAt) first, then newest sent.
+          if (a.sentAt == null) return b.sentAt == null ? 0 : -1;
+          if (b.sentAt == null) return 1;
+          return b.sentAt!.compareTo(a.sentAt!);
+        });
+    return OrderActivity(entries: entries, messages: messages);
+  }
+
   @override
   Future<void> sendCustomerUpdate({
     required String orderId,
@@ -326,7 +414,7 @@ class LocalOrderRepository implements OrderRepository {
       extra: {
         'date':
             '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-        'stage': order.status.name,
+        'stage': _stageForCustomer[order.status]!,
       },
     );
   }
@@ -359,6 +447,20 @@ class LocalOrderRepository implements OrderRepository {
           )
           .toCompanion(false),
     );
+    if (request.updatedBy != null) {
+      await _db.auditLogDao.insertRow(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          userId: request.updatedBy!,
+          action: 'order.update',
+          entityType: 'order',
+          entityId: order.id,
+          branchId: Value(order.branchId),
+          deviceId: AppConfig.localDeviceId,
+          timestamp: DateTime.now(),
+        ),
+      );
+    }
 
     return (await getOrderById(request.orderId))!;
   }

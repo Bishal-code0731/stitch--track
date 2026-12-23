@@ -16,7 +16,11 @@ import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/document_action_bar.dart';
 import '../../../../core/widgets/navy_screen_header.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../branches/domain/entities/branch_entity.dart';
+import '../../../branches/presentation/providers/branch_providers.dart';
 import '../../domain/entities/customer_update.dart';
+import '../../domain/entities/edit_rights.dart';
+import '../../domain/entities/order_activity.dart';
 import '../../domain/entities/measurement_utils.dart';
 import '../../domain/entities/order_entity.dart';
 import '../../domain/entities/order_requests.dart';
@@ -24,6 +28,7 @@ import '../../domain/entities/stage_timeline.dart';
 import '../providers/order_bundle_provider.dart';
 import '../providers/order_providers.dart';
 import '../providers/orders_list_provider.dart';
+import '../widgets/reassign_branch_sheet.dart';
 import '../widgets/stage_pill.dart';
 import 'new_order_measurements_screen.dart' show measurementFieldLabel;
 
@@ -37,8 +42,14 @@ final orderHistoryProvider = FutureProvider.autoDispose
           ref.watch(orderRepositoryProvider).getStatusHistory(orderId),
     );
 
-/// Order Detail, Counter variant (built to `Order Detail (Counter).html`):
-/// Items (timeline + garments), Measurements (view/edit), Payments, Schedule.
+/// Audit trail + messages for the Admin Activity tab.
+final orderActivityProvider = FutureProvider.autoDispose
+    .family<OrderActivity, String>(
+      (ref, orderId) => ref.watch(orderRepositoryProvider).getActivity(orderId),
+    );
+
+/// Order Detail (built to `Order Detail (Counter).html` / `(Admin).html`):
+/// Items, Measurements, Payments, Schedule; Admins also get branch chip, reassign and Activity.
 class OrderDetailScreen extends ConsumerStatefulWidget {
   const OrderDetailScreen({required this.orderId, super.key});
 
@@ -48,7 +59,7 @@ class OrderDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<OrderDetailScreen> createState() => _OrderDetailScreenState();
 }
 
-enum _Tab { items, measure, payments, schedule }
+enum _Tab { items, measure, payments, schedule, activity }
 
 class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   _Tab _tab = _Tab.items;
@@ -59,6 +70,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     ref.invalidate(orderBundleProvider(widget.orderId));
     ref.invalidate(orderHistoryProvider(widget.orderId));
     ref.invalidate(ordersListProvider);
+    ref.invalidate(orderActivityProvider(widget.orderId));
   }
 
   String get _userId => ref.read(authSessionProvider).value?.id ?? '';
@@ -69,6 +81,18 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final async = ref.watch(orderBundleProvider(widget.orderId));
     final history =
         ref.watch(orderHistoryProvider(widget.orderId)).value ?? const [];
+    // Admin variant: branch chip, reassign, Activity tab, edit past Stitching.
+    final isAdmin = ref.watch(authSessionProvider).value?.isAdmin ?? false;
+    final branches =
+        ref.watch(branchesProvider).value ?? const <BranchEntity>[];
+    final tabs = [
+      _Tab.items,
+      _Tab.measure,
+      _Tab.payments,
+      _Tab.schedule,
+      if (isAdmin) _Tab.activity,
+    ];
+    final tab = tabs.contains(_tab) ? _tab : _Tab.items;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -88,13 +112,26 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             children: [
               NavyScreenHeader(
                 title: b.order.orderNo,
+                actions: [
+                  if (isAdmin && branches.where((x) => x.isActive).length > 1)
+                    HeaderIconButton(
+                      icon: Icons.more_horiz,
+                      tooltip: 'orders_reassign'.tr(),
+                      onTap: () => _reassign(b, branches, lang),
+                    ),
+                ],
                 bottom: _Hero(
                   bundle: b,
+                  branchName: isAdmin ? b.branch?.name(lang) : null,
                   onCall: () => _call(b),
                   onWhatsApp: () => _sendUpdate(b, reminder: false),
                 ),
               ),
-              _Tabs(tab: _tab, onTap: (t) => setState(() => _tab = t)),
+              _Tabs(
+                tabs: tabs,
+                tab: tab,
+                onTap: (t) => setState(() => _tab = t),
+              ),
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () async {
@@ -104,7 +141,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                     children: [
-                      switch (_tab) {
+                      switch (tab) {
                         _Tab.items => _ItemsTab(
                           bundle: b,
                           history: history,
@@ -113,6 +150,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                         _Tab.measure => _MeasureTab(
                           bundle: b,
                           lang: lang,
+                          isAdmin: isAdmin,
                           onEdit: (item) => _editMeasurements(b, item, lang),
                         ),
                         _Tab.payments => _PaymentsTab(
@@ -127,6 +165,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                           onReschedule: () => _reschedule(b.order),
                           onRemind: () => _sendUpdate(b, reminder: true),
                         ),
+                        _Tab.activity => _ActivityTab(bundle: b, lang: lang),
                       },
                     ],
                   ),
@@ -158,6 +197,38 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         },
       ),
     );
+  }
+
+  Future<void> _reassign(
+    OrderBundle b,
+    List<BranchEntity> branches,
+    String lang,
+  ) async {
+    final picked = await showReassignBranchSheet(
+      context,
+      orderNo: b.order.orderNo,
+      currentBranchId: b.order.branchId,
+      branches: branches,
+      lang: lang,
+    );
+    if (picked == null) return;
+    await ref
+        .read(orderRepositoryProvider)
+        .reassignBranch(
+          orderId: b.order.id,
+          branchId: picked.id,
+          changedBy: _userId,
+        );
+    _refresh();
+    if (mounted) {
+      showAppToast(
+        context,
+        'orders_moved'.tr(
+          namedArgs: {'id': b.order.orderNo, 'br': picked.name(lang)},
+        ),
+        success: true,
+      );
+    }
   }
 
   Future<void> _call(OrderBundle b) async {
@@ -211,6 +282,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               orderId: o.id,
               trialDate: result.$1,
               deliveryDate: result.$2,
+              updatedBy: _userId,
             ),
           );
       _refresh();
@@ -271,11 +343,15 @@ class _Hero extends StatelessWidget {
     required this.bundle,
     required this.onCall,
     required this.onWhatsApp,
+    this.branchName,
   });
 
   final OrderBundle bundle;
   final VoidCallback onCall;
   final VoidCallback onWhatsApp;
+
+  /// Admin only: the order's branch, shown next to the stage.
+  final String? branchName;
 
   @override
   Widget build(BuildContext context) {
@@ -337,7 +413,44 @@ class _Hero extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                StagePill(status: bundle.order.status, compact: true),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    StagePill(status: bundle.order.status, compact: true),
+                    if (branchName != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.storefront_outlined,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              branchName!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -352,8 +465,9 @@ class _Hero extends StatelessWidget {
 }
 
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.tab, required this.onTap});
+  const _Tabs({required this.tabs, required this.tab, required this.onTap});
 
+  final List<_Tab> tabs;
   final _Tab tab;
   final ValueChanged<_Tab> onTap;
 
@@ -362,6 +476,7 @@ class _Tabs extends StatelessWidget {
     _Tab.measure: Icons.straighten,
     _Tab.payments: Icons.payments_outlined,
     _Tab.schedule: Icons.event_outlined,
+    _Tab.activity: Icons.history,
   };
 
   @override
@@ -373,7 +488,7 @@ class _Tabs extends StatelessWidget {
       ),
       child: Row(
         children: [
-          for (final t in _Tab.values)
+          for (final t in tabs)
             Expanded(
               child: InkWell(
                 onTap: () => onTap(t),
@@ -774,19 +889,18 @@ class _MeasureTab extends StatelessWidget {
   const _MeasureTab({
     required this.bundle,
     required this.lang,
+    required this.isAdmin,
     required this.onEdit,
   });
 
   final OrderBundle bundle;
   final String lang;
+  final bool isAdmin;
   final ValueChanged<OrderItemEntity> onEdit;
 
   @override
   Widget build(BuildContext context) {
     final locale = localeFromCode(lang);
-    final o = bundle.order;
-    final locked =
-        o.status == OrderStatus.delivered || o.status == OrderStatus.cancelled;
     return Column(
       children: [
         for (final item in bundle.items) ...[
@@ -820,7 +934,7 @@ class _MeasureTab extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (!locked)
+                    if (canEditAtStage(item.stage, isAdmin: isAdmin))
                       OutlinedButton.icon(
                         onPressed: () => onEdit(item),
                         icon: const Icon(Icons.edit_outlined, size: 15),
@@ -1575,6 +1689,304 @@ class _MeasureEditSheetState extends State<_MeasureEditSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Localised role label for an actor's role name.
+String _roleLabel(String role) => switch (role) {
+  'Admin' => 'act_role_admin'.tr(),
+  'Counter' => 'act_role_counter'.tr(),
+  'Production Worker' => 'act_role_worker'.tr(),
+  _ => role,
+};
+
+/// Admin Activity tab: audit trail (merged feed) + WhatsApp history.
+class _ActivityTab extends ConsumerWidget {
+  const _ActivityTab({required this.bundle, required this.lang});
+
+  final OrderBundle bundle;
+  final String lang;
+
+  static const _blue = Color(0xFF2563EB);
+  static const _green = Color(0xFF16A34A);
+  static const _amberDk = Color(0xFFB45309);
+
+  String _garment(String? itemId) {
+    final item = bundle.items.where((i) => i.id == itemId).firstOrNull;
+    return item == null ? '' : bundle.garmentName(item, lang);
+  }
+
+  String _describe(
+    ActivityEntry e,
+    Locale locale,
+    List<BranchEntity> branches,
+  ) {
+    String branch(String? id) =>
+        branches.where((b) => b.id == id).firstOrNull?.name(lang) ?? '';
+    return switch (e.kind) {
+      ActivityKind.create => 'act_created'.tr(
+        namedArgs: {'br': branch(e.branchId ?? bundle.order.branchId)},
+      ),
+      ActivityKind.stage => 'act_stage'.tr(
+        namedArgs: {
+          'g': _garment(e.orderItemId),
+          'st': (e.toStage ?? OrderStatus.booked).labelKey.tr(),
+        },
+      ),
+      ActivityKind.edit =>
+        e.orderItemId != null
+            ? 'act_measure'.tr(namedArgs: {'g': _garment(e.orderItemId)})
+            : 'act_updated'.tr(),
+      ActivityKind.payment => 'act_payment'.tr(
+        namedArgs: {
+          'type': 'act_pay_${(e.paymentType ?? PaymentType.balance).name}'.tr(),
+          'amt': formatMoney(e.amount ?? 0, locale),
+          'mode': 'review_${(e.paymentMode ?? PaymentMode.cash).name}'.tr(),
+        },
+      ),
+      ActivityKind.branchMove => 'act_moved'.tr(
+        namedArgs: {'br': branch(e.branchId)},
+      ),
+      ActivityKind.cancel => 'act_cancelled'.tr(),
+      ActivityKind.other => e.action,
+    };
+  }
+
+  String _when(DateTime t, Locale locale) {
+    final date = formatShortDate(t, locale).split(' ').take(2).join(' ');
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    return '$date · ${numerals('$hh:$mm', locale)}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final locale = localeFromCode(lang);
+    final branches =
+        ref.watch(branchesProvider).value ?? const <BranchEntity>[];
+    final async = ref.watch(orderActivityProvider(bundle.order.id));
+    final activity = async.value;
+    if (activity == null) {
+      return const Padding(
+        padding: EdgeInsets.all(40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final entries = activity.entries;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionTitle('act_audit'.tr()),
+        _Card(
+          padding: 14,
+          child: entries.isEmpty
+              ? Text(
+                  'act_none'.tr(),
+                  style: const TextStyle(color: AppColors.faintText),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < entries.length; i++)
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Column(
+                              children: [
+                                _kindIcon(entries[i].kind),
+                                if (i < entries.length - 1)
+                                  Expanded(
+                                    child: Container(
+                                      width: 2,
+                                      margin: const EdgeInsets.only(top: 4),
+                                      color: const Color(0xFFE2E7F0),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(width: 13),
+                            Expanded(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  top: 2,
+                                  bottom: i < entries.length - 1 ? 14 : 0,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _describe(entries[i], locale, branches),
+                                      style: const TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.ink,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [
+                                        entries[i].actorRole.isEmpty
+                                            ? entries[i].actorName
+                                            : '${entries[i].actorName} (${_roleLabel(entries[i].actorRole)})',
+                                        _when(entries[i].at, locale),
+                                      ].join('  ·  '),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.mutedText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            const Icon(Icons.chat_outlined, size: 16, color: _waGreen),
+            const SizedBox(width: 7),
+            Expanded(child: _SectionTitle('act_messages'.tr())),
+          ],
+        ),
+        if (activity.messages.isEmpty)
+          _Card(
+            child: Text(
+              'act_no_messages'.tr(),
+              style: const TextStyle(color: AppColors.faintText),
+            ),
+          ),
+        for (final m in activity.messages) ...[
+          // Uniform hairline border + a separate green stripe (Flutter can't
+          // round a border whose sides differ in colour).
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.hairline),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(width: 3, color: _waGreen),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 13, 15, 13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            m.body,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.ink,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  m.sentAt == null
+                                      ? 'act_msg_queued_sub'.tr()
+                                      : _when(m.sentAt!, locale),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.mutedText,
+                                  ),
+                                ),
+                              ),
+                              _MessageStatus(status: m.status),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _kindIcon(ActivityKind k) {
+    final (IconData icon, Color fg, Color bg) = switch (k) {
+      ActivityKind.stage => (
+        Icons.qr_code_scanner,
+        _blue,
+        const Color(0xFFE4EDFC),
+      ),
+      ActivityKind.edit => (
+        Icons.edit_outlined,
+        _amberDk,
+        const Color(0xFFFFF4DC),
+      ),
+      ActivityKind.payment => (
+        Icons.payments_outlined,
+        _green,
+        const Color(0xFFE2F4E9),
+      ),
+      ActivityKind.create => (Icons.add, AppColors.navy, _tint),
+      ActivityKind.branchMove => (Icons.swap_horiz, AppColors.navy, _tint),
+      ActivityKind.cancel => (
+        Icons.close,
+        StatusColors.overdue.chipText,
+        StatusColors.overdue.chipBackground,
+      ),
+      ActivityKind.other => (
+        Icons.history,
+        AppColors.mutedText,
+        const Color(0xFFEEF1F6),
+      ),
+    };
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      child: Icon(icon, size: 17, color: fg),
+    );
+  }
+}
+
+class _MessageStatus extends StatelessWidget {
+  const _MessageStatus({required this.status});
+
+  final MessageStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (IconData icon, Color c) = switch (status) {
+      MessageStatus.scheduled => (Icons.schedule, AppColors.mutedText),
+      MessageStatus.delivered => (Icons.done_all, _waGreen),
+      MessageStatus.read => (Icons.done_all, const Color(0xFF2563EB)),
+      MessageStatus.failed => (Icons.error_outline, StatusColors.overdue.color),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: c),
+        const SizedBox(width: 4),
+        Text(
+          'act_msg_${status.name}'.tr(),
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c),
+        ),
+      ],
     );
   }
 }

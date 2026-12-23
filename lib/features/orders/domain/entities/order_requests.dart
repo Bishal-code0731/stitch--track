@@ -68,9 +68,13 @@ class UpdateOrderRequest {
     this.trialDate,
     this.deliveryDate,
     this.notes,
+    this.updatedBy,
   });
 
   final String orderId;
+
+  /// When set, the change is written to the audit log under this user.
+  final String? updatedBy;
   final double? discount;
   final DateTime? trialDate;
   final DateTime? deliveryDate;

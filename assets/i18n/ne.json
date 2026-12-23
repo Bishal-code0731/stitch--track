@@ -445,5 +445,29 @@
   "detail_save": "सेभ",
   "detail_save_failed": "सेभ भएन। फेरि प्रयास गर्नुहोस्।",
   "detail_measure_saved": "नाप अद्यावधिक भयो",
-  "detail_trial_after_delivery": "ट्रायल डेलिभरी भन्दा पहिले हुनुपर्छ"
+  "detail_trial_after_delivery": "ट्रायल डेलिभरी भन्दा पहिले हुनुपर्छ",
+
+  "detail_tab_activity": "गतिविधि",
+  "act_audit": "अडिट इतिहास",
+  "act_messages": "WhatsApp सन्देश",
+  "act_none": "अहिलेसम्म गतिविधि छैन",
+  "act_no_messages": "यो अर्डरको कुनै सन्देश पठाइएको छैन",
+  "act_created": "अर्डर बनायो · {br}",
+  "act_stage": "{g} {st} मा सार्‍यो",
+  "act_measure": "नाप सम्पादन · {g}",
+  "act_updated": "अर्डर विवरण अद्यावधिक",
+  "act_payment": "{type} {amt} लियो ({mode})",
+  "act_moved": "अर्डर {br} मा सार्‍यो",
+  "act_cancelled": "अर्डर रद्द गर्‍यो",
+  "act_role_admin": "एडमिन",
+  "act_role_counter": "काउन्टर",
+  "act_role_worker": "कामदार",
+  "act_msg_scheduled": "लाइनमा",
+  "act_msg_delivered": "पुग्यो",
+  "act_msg_read": "पढियो",
+  "act_msg_failed": "असफल",
+  "act_msg_queued_sub": "पठाउन बाँकी",
+
+  "act_pay_advance": "पेस्की",
+  "act_pay_balance": "बाँकी रकम"
 }
