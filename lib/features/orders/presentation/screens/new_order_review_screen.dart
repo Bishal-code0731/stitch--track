@@ -1236,11 +1236,7 @@ class _SuccessSheet extends StatelessWidget {
               color: StatusColors.ready.chipBackground,
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              Icons.check,
-              size: 40,
-              color: StatusColors.ready.color,
-            ),
+            child: Icon(Icons.check, size: 40, color: StatusColors.ready.color),
           ),
           const SizedBox(height: 16),
           Text(

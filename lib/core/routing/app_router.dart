@@ -19,6 +19,7 @@ import '../../features/auth/presentation/screens/welcome_redirect_screen.dart';
 import '../../features/counter_workflow/presentation/screens/counter_shell_screen.dart';
 import '../../features/customers/presentation/screens/add_customer_screen.dart';
 import '../../features/dashboard/presentation/screens/admin_shell_screen.dart';
+import '../../features/orders/presentation/screens/invoice_screen.dart';
 import '../../features/orders/presentation/screens/new_order_customer_screen.dart';
 import '../../features/orders/presentation/screens/new_order_garments_screen.dart';
 import '../../features/orders/presentation/screens/new_order_measurements_screen.dart';
@@ -49,6 +50,8 @@ abstract final class Routes {
   static const String newOrderMeasurements = '/new-order/measurements';
   static const String newOrderReview = '/new-order/review';
   static const String addCustomer = '/add-customer';
+  static const String invoicePattern = '/orders/:orderId/invoice';
+  static String invoice(String orderId) => '/orders/$orderId/invoice';
 }
 
 /// Maps a resolved `AuthUser.roleName` to its role shell route.
@@ -220,6 +223,11 @@ GoRouter buildAppRouter({
       GoRoute(
         path: Routes.addCustomer,
         builder: (context, state) => const AddCustomerScreen(),
+      ),
+      GoRoute(
+        path: Routes.invoicePattern,
+        builder: (context, state) =>
+            InvoiceScreen(orderId: state.pathParameters['orderId']!),
       ),
     ],
   );

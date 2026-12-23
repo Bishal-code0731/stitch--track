@@ -483,12 +483,13 @@ OrdersCompanion _order(
     trialDate: Value(trialDate),
     deliveryDate: deliveryDate,
     status: status,
+    // `total` is the pre-VAT subtotal; grand total adds 13% VAT so the invoice maths holds.
     subtotal: total,
     discount: 0,
-    taxAmount: total * 0.13, // VAT 13%
-    totalAmount: total,
+    taxAmount: total * 0.13,
+    totalAmount: total * 1.13,
     advancePaid: advance,
-    balanceDue: total - advance,
+    balanceDue: total * 1.13 - advance,
     createdBy: createdBy,
     createdAt: orderDate,
   );

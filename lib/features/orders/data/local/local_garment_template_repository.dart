@@ -30,6 +30,10 @@ class LocalGarmentTemplateRepository implements GarmentTemplateRepository {
   }
 
   @override
+  Future<List<GarmentTemplateEntity>> getAll() async =>
+      (await _db.garmentTemplateDao.getAll()).map((t) => t.toEntity()).toList();
+
+  @override
   Future<GarmentTemplateEntity?> getById(String id) async =>
       (await _db.garmentTemplateDao.getById(id))?.toEntity();
 }
