@@ -20,6 +20,7 @@ import '../../features/counter_workflow/presentation/screens/counter_shell_scree
 import '../../features/customers/presentation/screens/add_customer_screen.dart';
 import '../../features/dashboard/presentation/screens/admin_shell_screen.dart';
 import '../../features/orders/presentation/screens/invoice_screen.dart';
+import '../../features/orders/presentation/screens/order_detail_screen.dart';
 import '../../features/orders/presentation/screens/label_print_screen.dart';
 import '../../features/orders/presentation/screens/new_order_customer_screen.dart';
 import '../../features/orders/presentation/screens/new_order_garments_screen.dart';
@@ -51,6 +52,8 @@ abstract final class Routes {
   static const String newOrderMeasurements = '/new-order/measurements';
   static const String newOrderReview = '/new-order/review';
   static const String addCustomer = '/add-customer';
+  static const String orderDetailPattern = '/orders/:orderId';
+  static String orderDetail(String orderId) => '/orders/$orderId';
   static const String invoicePattern = '/orders/:orderId/invoice';
   static String invoice(String orderId) => '/orders/$orderId/invoice';
   static const String labelsPattern = '/orders/:orderId/labels';
@@ -226,6 +229,11 @@ GoRouter buildAppRouter({
       GoRoute(
         path: Routes.addCustomer,
         builder: (context, state) => const AddCustomerScreen(),
+      ),
+      GoRoute(
+        path: Routes.orderDetailPattern,
+        builder: (context, state) =>
+            OrderDetailScreen(orderId: state.pathParameters['orderId']!),
       ),
       GoRoute(
         path: Routes.invoicePattern,

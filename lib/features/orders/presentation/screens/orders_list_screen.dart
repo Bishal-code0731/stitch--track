@@ -314,7 +314,9 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> {
                         lang: lang,
                         today: today,
                         showBranch: isAdmin || branches.length > 1,
-                        onTap: () => _openActions(
+                        onTap: () =>
+                            context.push(Routes.orderDetail(rows[i].order.id)),
+                        onMore: () => _openActions(
                           context,
                           rows[i],
                           branches,
@@ -396,6 +398,15 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> {
       child: Builder(
         builder: (ctx) => Column(
           children: [
+            _ActionRow(
+              icon: Icons.open_in_new,
+              label: 'orders_action_open'.tr(),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                context.push(Routes.orderDetail(row.order.id));
+              },
+            ),
+            const SizedBox(height: 8),
             _ActionRow(
               icon: Icons.receipt_long_outlined,
               label: 'orders_action_invoice'.tr(),
@@ -642,6 +653,7 @@ class _OrderRow extends StatelessWidget {
     required this.today,
     required this.showBranch,
     required this.onTap,
+    required this.onMore,
   });
 
   final OrderListRow row;
@@ -649,6 +661,7 @@ class _OrderRow extends StatelessWidget {
   final DateTime today;
   final bool showBranch;
   final VoidCallback onTap;
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -795,17 +808,21 @@ class _OrderRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Container(
-                    width: 44,
-                    decoration: const BoxDecoration(
-                      border: Border(
-                        left: BorderSide(color: AppColors.hairline),
+                  // ⋯ opens the actions sheet; the rest of the card opens the order.
+                  InkWell(
+                    onTap: onMore,
+                    child: Container(
+                      width: 44,
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          left: BorderSide(color: AppColors.hairline),
+                        ),
                       ),
-                    ),
-                    child: const Icon(
-                      Icons.more_vert,
-                      size: 20,
-                      color: AppColors.faintText,
+                      child: const Icon(
+                        Icons.more_vert,
+                        size: 20,
+                        color: AppColors.faintText,
+                      ),
                     ),
                   ),
                 ],

@@ -9,6 +9,7 @@ import '../../domain/entities/measurement_utils.dart';
 import '../../domain/entities/order_exceptions.dart';
 import '../../domain/entities/order_pricing.dart';
 import '../../domain/entities/order_requests.dart';
+import '../../domain/entities/stage_timeline.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../../notifications/domain/message_template.dart';
 import 'order_mappers.dart';
@@ -205,34 +206,128 @@ class LocalOrderRepository implements OrderRepository {
     String orderId,
     String orderNo,
     String customerId,
-  ) async {
+  ) => _queueMessage(
+    orderId: orderId,
+    orderNo: orderNo,
+    customerId: customerId,
+    event: WhatsAppEventType.orderConfirmed,
+  );
+
+  /// Default bodies when no active template exists for an event.
+  static const _fallbackBodies = {
+    WhatsAppEventType.orderConfirmed: 'Your order {order_no} is confirmed.',
+    WhatsAppEventType.trialReminder:
+        'Reminder: trial for order {order_no} on {date}.',
+    WhatsAppEventType.readyForPickup: 'Your order {order_no} is ready.',
+    WhatsAppEventType.custom:
+        'Hi {customer_name}, an update on your order {order_no}: {stage}. — {shop_name}',
+  };
+
+  /// Renders the active template for [event] and writes a `scheduled` WhatsApp row.
+  Future<void> _queueMessage({
+    required String orderId,
+    required String orderNo,
+    required String customerId,
+    required WhatsAppEventType event,
+    Map<String, String> extra = const {},
+  }) async {
     final templates = await _db.whatsAppTemplateDao.getAll();
     final template = templates
-        .where(
-          (t) => t.isActive && t.eventType == WhatsAppEventType.orderConfirmed,
-        )
+        .where((t) => t.isActive && t.eventType == event)
         .firstOrNull;
     final customer = await _db.customerDao.getById(customerId);
     final shop = (await _db.shopProfileDao.getAll()).firstOrNull;
-    final body = renderMessageTemplate(
-      template?.bodyEn ?? 'Your order {order_no} is confirmed.',
-      {
-        'customer_name': customer?.name ?? '',
-        'order_no': orderNo,
-        'shop_name': shop?.shopName ?? '',
-      },
-    );
+    final body =
+        renderMessageTemplate(template?.bodyEn ?? _fallbackBodies[event]!, {
+          'customer_name': customer?.name ?? '',
+          'order_no': orderNo,
+          'shop_name': shop?.shopName ?? '',
+          ...extra,
+        });
     await _db.notificationDao.insertRow(
       NotificationsCompanion.insert(
         id: _uuid.v4(),
         orderId: orderId,
         channel: MessageChannel.whatsapp,
-        triggerType: WhatsAppEventType.orderConfirmed.name,
+        triggerType: event.name,
         templateId: Value(template?.id),
         body: body,
         status: MessageStatus.scheduled,
         retryCount: 0,
       ),
+    );
+  }
+
+  @override
+  Future<List<StatusChangeEntity>> getStatusHistory(String orderId) async {
+    final items = await _db.orderItemDao.getByOrder(orderId);
+    final rows = [
+      for (final i in items)
+        ...await _db.orderStatusHistoryDao.getByOrderItem(i.id),
+    ]..sort((a, b) => a.changedAt.compareTo(b.changedAt));
+    return [
+      for (final h in rows)
+        StatusChangeEntity(
+          id: h.id,
+          orderItemId: h.orderItemId,
+          fromStatus: h.fromStatus,
+          toStatus: h.toStatus,
+          changedBy: h.changedBy,
+          changedAt: h.changedAt,
+          notes: h.notes,
+          whatsappTriggered: h.whatsappTriggered,
+        ),
+    ];
+  }
+
+  @override
+  Future<OrderWithItems> updateItemMeasurements({
+    required String orderItemId,
+    required String measurementsJson,
+    required String changedBy,
+  }) async {
+    final item = await _db.orderItemDao.getById(orderItemId);
+    if (item == null) throw OrderNotFoundException(orderItemId);
+    final order = await _db.orderDao.getById(item.orderId);
+    return _db.transaction(() async {
+      await _db.orderItemDao.insertRow(
+        item.copyWith(measurementsJson: measurementsJson).toCompanion(false),
+      );
+      await _db.auditLogDao.insertRow(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          userId: changedBy,
+          action: 'order_item.update_measurements',
+          entityType: 'order_item',
+          entityId: orderItemId,
+          branchId: Value(order?.branchId),
+          deviceId: AppConfig.localDeviceId,
+          timestamp: DateTime.now(),
+        ),
+      );
+      return (await getOrderById(item.orderId))!;
+    });
+  }
+
+  @override
+  Future<void> sendCustomerUpdate({
+    required String orderId,
+    required WhatsAppEventType event,
+    required String sentBy,
+  }) async {
+    final order = await _db.orderDao.getById(orderId);
+    if (order == null) throw OrderNotFoundException(orderId);
+    final date = order.trialDate ?? order.deliveryDate;
+    await _queueMessage(
+      orderId: orderId,
+      orderNo: order.orderNo,
+      customerId: order.customerId,
+      event: event,
+      extra: {
+        'date':
+            '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+        'stage': order.status.name,
+      },
     );
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -87,10 +89,13 @@ class _NewOrderReviewScreenState extends ConsumerState<NewOrderReviewScreen> {
     // Draft is cleared only after the sheet closes so the review stays visible behind it.
     if (!mounted) return;
     ref.read(orderWizardProvider.notifier).reset();
+    final router = GoRouter.of(context);
     if (action == _SuccessAction.newOrder) {
-      context.go(Routes.newOrder);
+      router.go(Routes.newOrder);
     } else {
-      context.go(shellRouteForRole(roleName));
+      // Detail on top of the role shell, so Back lands on the home tab.
+      router.go(shellRouteForRole(roleName));
+      unawaited(router.push(Routes.orderDetail(order.id)));
     }
   }
 

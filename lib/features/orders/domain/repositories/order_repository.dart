@@ -1,6 +1,7 @@
 import '../../../../core/database/enums.dart';
 import '../entities/order_entity.dart';
 import '../entities/order_requests.dart';
+import '../entities/stage_timeline.dart';
 
 /// The order lifecycle's data gateway.
 abstract interface class OrderRepository {
@@ -35,6 +36,23 @@ abstract interface class OrderRepository {
     required String orderId,
     required String branchId,
     required String changedBy,
+  });
+
+  /// Every stage change of every garment in the order, oldest first.
+  Future<List<StatusChangeEntity>> getStatusHistory(String orderId);
+
+  /// Replaces one garment's measurements (Order Detail "Edit") and audits it.
+  Future<OrderWithItems> updateItemMeasurements({
+    required String orderItemId,
+    required String measurementsJson,
+    required String changedBy,
+  });
+
+  /// Queues a WhatsApp message to the order's customer for [event].
+  Future<void> sendCustomerUpdate({
+    required String orderId,
+    required WhatsAppEventType event,
+    required String sentBy,
   });
 
   Future<LastMeasurements?> lastMeasurementsFor({

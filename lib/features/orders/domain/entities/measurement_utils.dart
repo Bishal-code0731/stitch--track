@@ -57,3 +57,12 @@ double convertMeasurement(double value, GarmentUnit from, GarmentUnit to) {
 
 /// The entry step for a unit: 0.25 in, 0.5 cm.
 double stepFor(GarmentUnit unit) => unit == GarmentUnit.inch ? 0.25 : 0.5;
+
+/// The unit stored in an `OrderItem.measurementsJson` (defaults to inches).
+GarmentUnit parseMeasurementUnit(String measurementsJson) {
+  try {
+    final decoded = jsonDecode(measurementsJson);
+    if (decoded is Map && decoded['unit'] == 'cm') return GarmentUnit.cm;
+  } catch (_) {}
+  return GarmentUnit.inch;
+}
