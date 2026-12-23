@@ -30,6 +30,13 @@ abstract interface class OrderRepository {
     bool whatsappTriggered = false,
   });
 
+  /// Moves an order to another branch (Admin) and audits it.
+  Future<OrderWithItems> reassignBranch({
+    required String orderId,
+    required String branchId,
+    required String changedBy,
+  });
+
   Future<LastMeasurements?> lastMeasurementsFor({
     required String customerId,
     required String templateId,

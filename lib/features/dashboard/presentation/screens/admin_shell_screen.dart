@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/role_shell_scaffold.dart';
+import '../../../orders/presentation/screens/orders_list_screen.dart';
 
 /// Admin role shell: Dashboard / Orders / Staff / Settings (see `docs/03-design-system.md`).
 class AdminShellScreen extends StatelessWidget {
@@ -22,7 +23,8 @@ class AdminShellScreen extends StatelessWidget {
           icon: Icons.receipt_long_outlined,
           selectedIcon: Icons.receipt_long,
           label: 'shell_tab_orders'.tr(),
-          body: ShellTabPlaceholder(label: 'shell_tab_orders'.tr()),
+          ownAppBar: true,
+          body: const OrdersListScreen(),
         ),
         ShellTab(
           icon: Icons.groups_outlined,

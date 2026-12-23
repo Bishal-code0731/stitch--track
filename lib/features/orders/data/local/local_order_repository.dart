@@ -40,6 +40,20 @@ class LocalOrderRepository implements OrderRepository {
     }
 
     final search = filter.search?.trim().toLowerCase();
+    // Customer names, only needed for free-text search.
+    final names = <String, String>{};
+    if (search != null && search.isNotEmpty) {
+      for (final c in await _db.customerDao.getAll()) {
+        names[c.id] = c.name.toLowerCase();
+      }
+    }
+    final overdueDay = filter.overdueAsOf == null
+        ? null
+        : DateTime(
+            filter.overdueAsOf!.year,
+            filter.overdueAsOf!.month,
+            filter.overdueAsOf!.day,
+          );
     final matched = rows.where((o) {
       if (!filter.includeCancelled && o.status == OrderStatus.cancelled) {
         return false;
@@ -59,7 +73,14 @@ class LocalOrderRepository implements OrderRepository {
       }
       if (search != null &&
           search.isNotEmpty &&
-          !o.orderNo.toLowerCase().contains(search)) {
+          !o.orderNo.toLowerCase().contains(search) &&
+          !(names[o.customerId]?.contains(search) ?? false)) {
+        return false;
+      }
+      if (overdueDay != null &&
+          (o.status == OrderStatus.delivered ||
+              o.status == OrderStatus.cancelled ||
+              !o.deliveryDate.isBefore(overdueDay))) {
         return false;
       }
       return true;
@@ -324,6 +345,34 @@ class LocalOrderRepository implements OrderRepository {
         );
       }
       return (await getOrderById(item.orderId))!;
+    });
+  }
+
+  @override
+  Future<OrderWithItems> reassignBranch({
+    required String orderId,
+    required String branchId,
+    required String changedBy,
+  }) async {
+    final order = await _db.orderDao.getById(orderId);
+    if (order == null) throw OrderNotFoundException(orderId);
+    return _db.transaction(() async {
+      await _db.orderDao.insertRow(
+        order.copyWith(branchId: branchId).toCompanion(false),
+      );
+      await _db.auditLogDao.insertRow(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          userId: changedBy,
+          action: 'order.reassign_branch',
+          entityType: 'order',
+          entityId: orderId,
+          branchId: Value(branchId),
+          deviceId: AppConfig.localDeviceId,
+          timestamp: DateTime.now(),
+        ),
+      );
+      return (await getOrderById(orderId))!;
     });
   }
 

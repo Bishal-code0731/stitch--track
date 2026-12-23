@@ -88,6 +88,7 @@ class OrderFilter {
     this.dueTo,
     this.search,
     this.includeCancelled = true,
+    this.overdueAsOf,
   });
 
   /// Match a single lifecycle status (the rolled-up `Order.status`).
@@ -101,8 +102,11 @@ class OrderFilter {
   final DateTime? dueFrom;
   final DateTime? dueTo;
 
-  /// Free-text match against the order number (case-insensitive).
+  /// Free-text match against the order number or customer name (case-insensitive).
   final String? search;
+
+  /// When set, only orders still open whose delivery date is before this day.
+  final DateTime? overdueAsOf;
 
   /// When false, cancelled orders are excluded regardless of [status].
   final bool includeCancelled;
@@ -114,5 +118,6 @@ class OrderFilter {
       dueFrom == null &&
       dueTo == null &&
       (search == null || search!.trim().isEmpty) &&
-      includeCancelled;
+      includeCancelled &&
+      overdueAsOf == null;
 }

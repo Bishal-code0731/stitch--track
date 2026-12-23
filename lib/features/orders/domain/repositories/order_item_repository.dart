@@ -9,4 +9,7 @@ abstract interface class OrderItemRepository {
 
   /// Every line item on an order.
   Future<List<OrderItemEntity>> getByOrder(String orderId);
+
+  /// Item count per order id (orders with no items are absent).
+  Future<Map<String, int>> countByOrder();
 }

@@ -22,4 +22,13 @@ class LocalOrderItemRepository implements OrderItemRepository {
       (await _db.orderItemDao.getByOrder(
         orderId,
       )).map((i) => i.toEntity()).toList();
+
+  @override
+  Future<Map<String, int>> countByOrder() async {
+    final counts = <String, int>{};
+    for (final i in await _db.orderItemDao.getAll()) {
+      counts[i.orderId] = (counts[i.orderId] ?? 0) + 1;
+    }
+    return counts;
+  }
 }
