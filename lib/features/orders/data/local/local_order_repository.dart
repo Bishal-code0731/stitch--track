@@ -13,6 +13,7 @@ import '../../domain/entities/order_requests.dart';
 import '../../domain/entities/stage_timeline.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../../notifications/domain/message_template.dart';
+import '../../../payments/data/local/receipt_numbers.dart';
 import 'order_mappers.dart';
 
 /// Drift-backed [OrderRepository] — the only implementation before Phase 09.
@@ -172,7 +173,7 @@ class LocalOrderRepository implements OrderRepository {
             amount: request.advanceAmount,
             mode: request.advanceMode ?? PaymentMode.cash,
             type: PaymentType.advance,
-            receiptNo: 'R-$orderNoCore-1',
+            receiptNo: await nextReceiptNo(_db),
             collectedBy: request.createdBy,
             collectedAt: request.orderDate,
           ),
@@ -340,11 +341,12 @@ class LocalOrderRepository implements OrderRepository {
     String roleOf(String id) => roles[users[id]?.roleId] ?? '';
 
     final entries = <ActivityEntry>[
-      // Audit rows for the order or its garments. Stage audits are skipped:
-      // the status history below records the same move with its target stage.
+      // Audit rows for the order or its garments. Stage and payment audits are
+      // skipped: status history / Payments below carry the same event with detail.
       for (final a in await _db.auditLogDao.getAll())
         if ((a.entityId == orderId || itemIds.contains(a.entityId)) &&
-            a.action != 'advance_stage')
+            a.action != 'advance_stage' &&
+            a.action != 'payment.collect')
           ActivityEntry(
             kind: _kindOf(a.action),
             action: a.action,

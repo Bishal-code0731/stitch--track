@@ -21,6 +21,7 @@ import '../../features/customers/presentation/screens/add_customer_screen.dart';
 import '../../features/dashboard/presentation/screens/admin_shell_screen.dart';
 import '../../features/customers/presentation/screens/customer_profile_screen.dart';
 import '../../features/orders/presentation/screens/invoice_screen.dart';
+import '../../features/payments/presentation/screens/collect_balance_screen.dart';
 import '../../features/orders/presentation/screens/order_detail_screen.dart';
 import '../../features/orders/presentation/screens/label_print_screen.dart';
 import '../../features/orders/presentation/screens/new_order_customer_screen.dart';
@@ -57,6 +58,8 @@ abstract final class Routes {
   static String customerProfile(String customerId) => '/customers/$customerId';
   static const String orderDetailPattern = '/orders/:orderId';
   static String orderDetail(String orderId) => '/orders/$orderId';
+  static const String collectBalancePattern = '/orders/:orderId/collect';
+  static String collectBalance(String orderId) => '/orders/$orderId/collect';
   static const String invoicePattern = '/orders/:orderId/invoice';
   static String invoice(String orderId) => '/orders/$orderId/invoice';
   static const String labelsPattern = '/orders/:orderId/labels';
@@ -243,6 +246,11 @@ GoRouter buildAppRouter({
         path: Routes.orderDetailPattern,
         builder: (context, state) =>
             OrderDetailScreen(orderId: state.pathParameters['orderId']!),
+      ),
+      GoRoute(
+        path: Routes.collectBalancePattern,
+        builder: (context, state) =>
+            CollectBalanceScreen(orderId: state.pathParameters['orderId']!),
       ),
       GoRoute(
         path: Routes.invoicePattern,

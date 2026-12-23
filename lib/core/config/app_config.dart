@@ -27,6 +27,11 @@ abstract final class AppConfig {
   /// Non-cancelled orders needed for the "Regular" badge on a customer profile.
   static const int regularCustomerMinOrders = 3;
 
+  // Receipt numbering (one sequence across branches; seed starts at RC-0001)
+
+  static const String receiptNoPrefix = 'RC-';
+  static const int receiptNoStart = 1;
+
   // Order numbering
 
   /// First order number issued when the shop has no orders yet, so the first order is `#TS-1001`.

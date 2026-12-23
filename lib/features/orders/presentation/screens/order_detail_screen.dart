@@ -159,8 +159,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                         _Tab.payments => _PaymentsTab(
                           bundle: b,
                           lang: lang,
-                          onCollect: () =>
-                              showAppToast(context, 'detail_collect_next'.tr()),
+                          onCollect: () async {
+                            final collected = await context.push<bool>(
+                              Routes.collectBalance(b.order.id),
+                            );
+                            if (collected ?? false) _refresh();
+                          },
                         ),
                         _Tab.schedule => _ScheduleTab(
                           order: b.order,
