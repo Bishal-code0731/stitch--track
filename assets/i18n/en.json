@@ -350,5 +350,20 @@
   "doc_save_pdf": "Save PDF",
   "doc_sent_to_printer": "Sent to printer",
   "doc_pdf_saved": "{name}.pdf saved",
-  "doc_export_failed": "Couldn't create the PDF. Try again."
+  "doc_export_failed": "Couldn't create the PDF. Try again.",
+
+  "label_title": "Print labels",
+  "label_preview": "Label preview",
+  "label_per_item": "One label per garment",
+  "label_size": "Label size",
+  "label_size_small": "Small",
+  "label_size_medium": "Medium",
+  "label_size_large": "Large",
+  "label_copies": "Copies per garment",
+  "label_total": "labels total",
+  "label_due": "Due",
+  "label_share_pdf": "Share PDF",
+  "label_printer_note": "Make sure your Bluetooth label printer is connected.",
+  "label_sent": "Sent to label printer",
+  "label_exported": "Labels exported as PDF"
 }

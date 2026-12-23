@@ -350,5 +350,20 @@
   "doc_save_pdf": "PDF",
   "doc_sent_to_printer": "प्रिन्टरमा पठाइयो",
   "doc_pdf_saved": "{name}.pdf सेभ भयो",
-  "doc_export_failed": "PDF बनाउन सकिएन। फेरि प्रयास गर्नुहोस्।"
+  "doc_export_failed": "PDF बनाउन सकिएन। फेरि प्रयास गर्नुहोस्।",
+
+  "label_title": "लेबल प्रिन्ट",
+  "label_preview": "लेबल पूर्वावलोकन",
+  "label_per_item": "प्रति पोशाक एक लेबल",
+  "label_size": "लेबल आकार",
+  "label_size_small": "सानो",
+  "label_size_medium": "मध्यम",
+  "label_size_large": "ठूलो",
+  "label_copies": "प्रति पोशाक प्रति",
+  "label_total": "जम्मा लेबल",
+  "label_due": "बुझाउने",
+  "label_share_pdf": "PDF सेयर",
+  "label_printer_note": "ब्लुटुथ लेबल प्रिन्टर जोडिएको सुनिश्चित गर्नुहोस्।",
+  "label_sent": "लेबल प्रिन्टरमा पठाइयो",
+  "label_exported": "लेबल PDF मा निर्यात"
 }

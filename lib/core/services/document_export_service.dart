@@ -34,19 +34,34 @@ class DocumentExportService {
     double pageWidthMm = 148,
     int copies = 1,
     @visibleForTesting bool compress = true,
+  }) => pdfFromPngs(
+    [(png: png, widthPx: widthPx, heightPx: heightPx)],
+    pageWidthMm: pageWidthMm,
+    copies: copies,
+    compress: compress,
+  );
+
+  /// One page per image × [copies] (labels: each garment's label repeated).
+  Future<Uint8List> pdfFromPngs(
+    List<({Uint8List png, int widthPx, int heightPx})> images, {
+    double pageWidthMm = 148,
+    int copies = 1,
+    @visibleForTesting bool compress = true,
   }) async {
     final doc = pw.Document(compress: compress);
     final width = pageWidthMm * PdfPageFormat.mm;
-    final height = width * heightPx / widthPx;
-    final image = pw.MemoryImage(png);
-    for (var i = 0; i < copies; i++) {
-      doc.addPage(
-        pw.Page(
-          pageFormat: PdfPageFormat(width, height),
-          margin: pw.EdgeInsets.zero,
-          build: (_) => pw.Image(image, fit: pw.BoxFit.contain),
-        ),
-      );
+    for (final img in images) {
+      final height = width * img.heightPx / img.widthPx;
+      final image = pw.MemoryImage(img.png);
+      for (var i = 0; i < copies; i++) {
+        doc.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat(width, height),
+            margin: pw.EdgeInsets.zero,
+            build: (_) => pw.Image(image, fit: pw.BoxFit.contain),
+          ),
+        );
+      }
     }
     return doc.save();
   }
