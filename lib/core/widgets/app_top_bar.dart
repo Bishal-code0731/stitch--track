@@ -43,9 +43,15 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: text.titleLarge?.copyWith(color: AppColors.surface),
+          // Long titles (e.g. Nepali role names) scale down instead of being cut.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              title,
+              maxLines: 1,
+              style: text.titleLarge?.copyWith(color: AppColors.surface),
+            ),
           ),
           if (subtitle != null)
             Text(

@@ -547,10 +547,9 @@ class _ReuseCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Title and subtitle wrap on narrow phones instead of being cut.
                 Text(
                   'measure_reuse_title'.tr(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
@@ -565,8 +564,6 @@ class _ReuseCard extends StatelessWidget {
                       'date': date,
                     },
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,

@@ -485,10 +485,9 @@ class _GarmentLine extends StatelessWidget {
                             ),
                             const SizedBox(width: 5),
                             Flexible(
+                              // Wraps instead of cutting the word on narrow phones.
                               child: Text(
                                 'garments_needs_measure'.tr(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,

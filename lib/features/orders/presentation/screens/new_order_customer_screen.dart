@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/i18n/locale_provider.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/theme/colors.dart';
@@ -734,32 +735,47 @@ class _ChangeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(11),
-      child: InkWell(
+    // Icon-only on narrow phones so the customer's name and phone stay fully visible.
+    final iconOnly =
+        MediaQuery.sizeOf(context).width < AppConfig.narrowPhoneMaxWidth;
+    return Tooltip(
+      message: 'neworder_change'.tr(),
+      child: Material(
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(11),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: AppColors.hairline),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.edit_outlined, size: 15, color: AppColors.navy),
-              const SizedBox(width: 5),
-              Text(
-                'neworder_change'.tr(),
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: onTap,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: iconOnly ? 9 : 12,
+              vertical: 8,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: AppColors.hairline),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.edit_outlined,
+                  size: 15,
                   color: AppColors.navy,
                 ),
-              ),
-            ],
+                if (!iconOnly) ...[
+                  const SizedBox(width: 5),
+                  Text(
+                    'neworder_change'.tr(),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

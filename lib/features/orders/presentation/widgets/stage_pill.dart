@@ -52,12 +52,17 @@ class StagePill extends StatelessWidget {
             decoration: BoxDecoration(color: c.color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 5),
-          Text(
-            status.labelKey.tr(),
-            style: TextStyle(
-              fontSize: compact ? 11 : 11.5,
-              fontWeight: FontWeight.w700,
-              color: c.chipText,
+          // Never overflows its parent; shrinks with an ellipsis as a last resort.
+          Flexible(
+            child: Text(
+              status.labelKey.tr(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 11 : 11.5,
+                fontWeight: FontWeight.w700,
+                color: c.chipText,
+              ),
             ),
           ),
         ],

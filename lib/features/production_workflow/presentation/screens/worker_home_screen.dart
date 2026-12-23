@@ -326,8 +326,7 @@ class _ScanButtonState extends State<_ScanButton>
                     Text(
                       (_scanning ? 'worker_home_scanning' : 'worker_home_scan')
                           .tr(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: const TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
@@ -335,10 +334,9 @@ class _ScanButtonState extends State<_ScanButton>
                       ),
                     ),
                     const SizedBox(height: 1),
+                    // Wraps rather than cutting the hint on narrow phones.
                     Text(
                       'worker_home_scan_sub'.tr(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w500,

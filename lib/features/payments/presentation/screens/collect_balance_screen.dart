@@ -797,10 +797,10 @@ class _ReceiptView extends StatelessWidget {
                           child: OutlinedButton.icon(
                             onPressed: busy ? null : onPrint,
                             icon: const Icon(Icons.print_outlined, size: 19),
-                            label: Text(
-                              'collect_print'.tr(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            // Scales down to fit so the whole label stays readable.
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('collect_print'.tr(), maxLines: 1),
                             ),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.navy,
@@ -825,10 +825,10 @@ class _ReceiptView extends StatelessWidget {
                           child: FilledButton.icon(
                             onPressed: busy ? null : onShare,
                             icon: const Icon(Icons.chat_outlined, size: 19),
-                            label: Text(
-                              'collect_send'.tr(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            // Scales down to fit so the whole label stays readable.
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('collect_send'.tr(), maxLines: 1),
                             ),
                             style: FilledButton.styleFrom(
                               backgroundColor: _waGreen,

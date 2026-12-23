@@ -493,7 +493,11 @@ class _OrdersTab extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          // Wrap: the pill drops below the number on narrow screens.
+                          Wrap(
+                            spacing: 7,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
                                 ow.order.orderNo,
@@ -503,13 +507,7 @@ class _OrdersTab extends StatelessWidget {
                                   color: AppColors.navy,
                                 ),
                               ),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: StagePill(
-                                  status: ow.order.status,
-                                  compact: true,
-                                ),
-                              ),
+                              StagePill(status: ow.order.status, compact: true),
                             ],
                           ),
                           const SizedBox(height: 2),

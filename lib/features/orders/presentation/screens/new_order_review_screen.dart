@@ -1078,10 +1078,9 @@ class _WhatsAppCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Wraps on narrow phones so the title and phone stay readable.
                 Text(
                   'review_wa_title'.tr(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
@@ -1090,8 +1089,6 @@ class _WhatsAppCard extends StatelessWidget {
                 ),
                 Text(
                   'review_wa_sub'.tr(namedArgs: {'phone': phone}),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

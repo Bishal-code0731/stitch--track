@@ -455,12 +455,17 @@ class _Hero extends StatelessWidget {
                                 color: Colors.white,
                               ),
                               const SizedBox(width: 5),
-                              Text(
-                                branchName!,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                              // Shrinks with an ellipsis on narrow screens instead of overflowing.
+                              Flexible(
+                                child: Text(
+                                  branchName!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ],
@@ -1366,10 +1371,10 @@ class _ScheduleTab extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: onReschedule,
                     icon: const Icon(Icons.edit_calendar_outlined, size: 18),
-                    label: Text(
-                      'detail_reschedule'.tr(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    // Scales down to fit so the whole label stays readable.
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('detail_reschedule'.tr(), maxLines: 1),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.navy,
@@ -1392,10 +1397,10 @@ class _ScheduleTab extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: onRemind,
                     icon: const Icon(Icons.chat_outlined, size: 18),
-                    label: Text(
-                      'detail_remind'.tr(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    // Scales down to fit so the whole label stays readable.
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('detail_remind'.tr(), maxLines: 1),
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: _waGreen,

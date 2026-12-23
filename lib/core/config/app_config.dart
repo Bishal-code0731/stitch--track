@@ -49,4 +49,7 @@ abstract final class AppConfig {
 
   /// Master switch for barcode scanning (real implementation lands Phase 01+).
   static const bool barcodeScanningEnabled = true;
+
+  /// Below this screen width, secondary buttons drop their text labels.
+  static const double narrowPhoneMaxWidth = 360;
 }
