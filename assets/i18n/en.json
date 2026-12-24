@@ -196,9 +196,6 @@
   "worker_home_overdue": "Overdue",
   "worker_home_due": "Due",
   "worker_home_none": "No jobs here",
-  "worker_stage_cutting": "Cutting",
-  "worker_stage_stitching": "Stitching",
-  "worker_stage_trial": "Trial",
 
   "neworder_title": "New order",
   "neworder_step_of_customer": "Step 1 of 4 · Customer",

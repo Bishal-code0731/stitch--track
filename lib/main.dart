@@ -18,7 +18,8 @@ Future<void> main() async {
   final container = ProviderContainer(
     overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
   );
-  await seedDatabase(container.read(appDatabaseProvider));
+  // Demo data is dated around today so due/overdue states read realistically.
+  await seedDatabase(container.read(appDatabaseProvider), now: DateTime.now());
 
   runApp(
     UncontrolledProviderScope(

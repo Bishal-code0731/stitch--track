@@ -52,4 +52,7 @@ abstract final class AppConfig {
 
   /// Below this screen width, secondary buttons drop their text labels.
   static const double narrowPhoneMaxWidth = 360;
+
+  /// Worker queue: a job due within this many days (and not yet overdue) is flagged priority.
+  static const int workerPriorityDueDays = 2;
 }

@@ -38,3 +38,10 @@ String formatShortDate(DateTime date, Locale locale) {
   final month = (ne ? _neMonths : _enMonths)[date.month - 1];
   return '${numerals(date.day, locale)} $month ${numerals(date.year, locale)}';
 }
+
+/// Formats a date as `2 Jun` / `२ जुन` (day + short month, no year) — for near-term due dates.
+String formatDayMonth(DateTime date, Locale locale) {
+  final ne = locale.languageCode == 'ne';
+  final month = (ne ? _neMonths : _enMonths)[date.month - 1];
+  return '${numerals(date.day, locale)} $month';
+}

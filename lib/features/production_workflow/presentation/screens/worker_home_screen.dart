@@ -8,10 +8,16 @@ import '../../../../core/i18n/locale_provider.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/theme/colors.dart';
 import '../../../../core/theme/radii.dart';
+import '../../../../core/database/enums.dart';
+import '../../../../core/providers/active_branch_provider.dart';
+import '../../../../core/utils/date_format.dart';
 import '../../../../core/utils/numerals.dart';
 import '../../../../core/widgets/app_avatar.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
-import '../demo/worker_home_demo.dart';
+import '../../../branches/presentation/providers/branch_providers.dart';
+import '../../../orders/presentation/widgets/stage_pill.dart';
+import '../../domain/entities/worker_job.dart';
+import '../providers/worker_queue_providers.dart';
 
 class WorkerHomeScreen extends ConsumerStatefulWidget {
   const WorkerHomeScreen({super.key});
@@ -26,43 +32,46 @@ enum _WorkerFilter { all, cutting, stitching, trial, overdue }
 class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
   _WorkerFilter _filter = _WorkerFilter.all;
 
-  int _stageCount(WorkerStage stage) =>
-      demoWorkerJobs.where((j) => j.stage == stage).length;
+  List<WorkerJob> _visible(List<WorkerJob> jobs, DateTime today) =>
+      switch (_filter) {
+        _WorkerFilter.all => jobs,
+        _WorkerFilter.overdue => [
+          for (final j in jobs)
+            if (j.isOverdue(today)) j,
+        ],
+        _WorkerFilter.cutting => _ofStage(jobs, OrderStatus.cutting),
+        _WorkerFilter.stitching => _ofStage(jobs, OrderStatus.stitching),
+        _WorkerFilter.trial => _ofStage(jobs, OrderStatus.trial),
+      };
 
-  int get _overdueCount => demoWorkerJobs.where((j) => j.overdue).length;
-
-  List<WorkerJob> get _visibleJobs {
-    Iterable<WorkerJob> list = demoWorkerJobs;
-    switch (_filter) {
-      case _WorkerFilter.all:
-        break;
-      case _WorkerFilter.overdue:
-        list = list.where((j) => j.overdue);
-      case _WorkerFilter.cutting:
-        list = list.where((j) => j.stage == WorkerStage.cutting);
-      case _WorkerFilter.stitching:
-        list = list.where((j) => j.stage == WorkerStage.stitching);
-      case _WorkerFilter.trial:
-        list = list.where((j) => j.stage == WorkerStage.trial);
-    }
-    // Overdue first, then priority — same ordering as the mockup.
-    final sorted = list.toList()
-      ..sort((a, b) {
-        final byOverdue = (b.overdue ? 1 : 0) - (a.overdue ? 1 : 0);
-        if (byOverdue != 0) return byOverdue;
-        return (b.priority ? 1 : 0) - (a.priority ? 1 : 0);
-      });
-    return sorted;
-  }
+  static List<WorkerJob> _ofStage(List<WorkerJob> jobs, OrderStatus s) => [
+    for (final j in jobs)
+      if (j.stage == s) j,
+  ];
 
   @override
   Widget build(BuildContext context) {
     final locale = ref.watch(localeProvider);
     final lang = locale.languageCode;
     final user = ref.watch(authSessionProvider).value;
-    final name = user?.name ?? 'Hari';
+    final name = user?.name ?? '';
     final firstName = name.trim().split(RegExp(r'\s+')).first;
-    final initials = user == null ? 'HM' : AppAvatar.initialsOf(name);
+    final initials = AppAvatar.initialsOf(name);
+
+    // Header sub-line: the branch this session works in.
+    final activeId = ref.watch(activeBranchProvider);
+    final branches = ref.watch(branchesProvider).value ?? const [];
+    final branchId =
+        activeId ??
+        ((user?.branchIds.isNotEmpty ?? false) ? user!.branchIds.first : null);
+    final branchName = branches
+        .where((b) => b.id == branchId)
+        .map((b) => b.name(lang))
+        .firstOrNull;
+
+    final queue = ref.watch(myWorkerQueueProvider);
+    final jobs = queue.value ?? const <WorkerJob>[];
+    final today = DateTime.now();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -70,21 +79,39 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
         color: AppColors.background,
         child: Column(
           children: [
-            _Header(greetingName: firstName, initials: initials, lang: lang),
-            _QueueHeader(lang: lang, locale: locale),
+            _Header(
+              greetingName: firstName,
+              initials: initials,
+              branchName: branchName ?? '',
+              lang: lang,
+            ),
+            _QueueHeader(count: jobs.length, locale: locale),
             _FilterChips(
               filter: _filter,
               lang: lang,
               locale: locale,
-              allCount: demoWorkerJobs.length,
-              cuttingCount: _stageCount(WorkerStage.cutting),
-              stitchingCount: _stageCount(WorkerStage.stitching),
-              trialCount: _stageCount(WorkerStage.trial),
-              overdueCount: _overdueCount,
+              allCount: jobs.length,
+              cuttingCount: _ofStage(jobs, OrderStatus.cutting).length,
+              stitchingCount: _ofStage(jobs, OrderStatus.stitching).length,
+              trialCount: _ofStage(jobs, OrderStatus.trial).length,
+              overdueCount: jobs.where((j) => j.isOverdue(today)).length,
               onSelect: (f) => setState(() => _filter = f),
             ),
             Expanded(
-              child: _JobList(jobs: _visibleJobs, lang: lang),
+              child: switch (queue) {
+                AsyncValue(hasValue: true) => RefreshIndicator(
+                  onRefresh: () => ref.refresh(myWorkerQueueProvider.future),
+                  child: _JobList(
+                    jobs: _visible(jobs, today),
+                    today: today,
+                    locale: locale,
+                  ),
+                ),
+                AsyncValue(hasError: true) => Center(
+                  child: Text('state_error_title'.tr()),
+                ),
+                _ => const Center(child: CircularProgressIndicator()),
+              },
             ),
           ],
         ),
@@ -99,11 +126,13 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.greetingName,
     required this.initials,
+    required this.branchName,
     required this.lang,
   });
 
   final String greetingName;
   final String initials;
+  final String branchName;
   final String lang;
 
   @override
@@ -145,7 +174,7 @@ class _Header extends StatelessWidget {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        demoWorkerBranch.resolve(lang),
+                        branchName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -423,9 +452,9 @@ class _ScanIconTile extends StatelessWidget {
 // Queue header + filter chips
 
 class _QueueHeader extends StatelessWidget {
-  const _QueueHeader({required this.lang, required this.locale});
+  const _QueueHeader({required this.count, required this.locale});
 
-  final String lang;
+  final int count;
   final Locale locale;
 
   @override
@@ -435,12 +464,14 @@ class _QueueHeader extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'worker_home_queue'.tr(),
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+          Flexible(
+            child: Text(
+              'worker_home_queue'.tr(),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink,
+              ),
             ),
           ),
           Container(
@@ -451,7 +482,7 @@ class _QueueHeader extends StatelessWidget {
               border: Border.all(color: AppColors.hairline),
             ),
             child: Text(
-              '${numerals(demoWorkerJobs.length, locale)} '
+              '${numerals(count, locale)} '
               '${'worker_home_jobs'.tr()}',
               style: const TextStyle(
                 fontSize: 13,
@@ -501,21 +532,21 @@ class _FilterChips extends StatelessWidget {
         onTap: () => onSelect(_WorkerFilter.all),
       ),
       _Chip(
-        label: WorkerStage.cutting.labelKey.tr(),
+        label: OrderStatus.cutting.labelKey.tr(),
         count: cuttingCount,
         selected: filter == _WorkerFilter.cutting,
         locale: locale,
         onTap: () => onSelect(_WorkerFilter.cutting),
       ),
       _Chip(
-        label: WorkerStage.stitching.labelKey.tr(),
+        label: OrderStatus.stitching.labelKey.tr(),
         count: stitchingCount,
         selected: filter == _WorkerFilter.stitching,
         locale: locale,
         onTap: () => onSelect(_WorkerFilter.stitching),
       ),
       _Chip(
-        label: WorkerStage.trial.labelKey.tr(),
+        label: OrderStatus.trial.labelKey.tr(),
         count: trialCount,
         selected: filter == _WorkerFilter.trial,
         locale: locale,
@@ -649,35 +680,43 @@ class _Chip extends StatelessWidget {
 // Job list
 
 class _JobList extends StatelessWidget {
-  const _JobList({required this.jobs, required this.lang});
+  const _JobList({
+    required this.jobs,
+    required this.today,
+    required this.locale,
+  });
 
   final List<WorkerJob> jobs;
-  final String lang;
+  final DateTime today;
+  final Locale locale;
 
   @override
   Widget build(BuildContext context) {
     if (jobs.isEmpty) {
-      return Padding(
+      // A ListView so pull-to-refresh still works on an empty queue.
+      return ListView(
         padding: const EdgeInsets.fromLTRB(16, 44, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.check_box_outlined,
-              size: 42,
-              color: AppColors.faintText.withValues(alpha: 0.7),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'worker_home_none'.tr(),
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.mutedText,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.check_box_outlined,
+                size: 42,
+                color: AppColors.faintText.withValues(alpha: 0.7),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(height: 10),
+              Text(
+                'worker_home_none'.tr(),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.mutedText,
+                ),
+              ),
+            ],
+          ),
+        ],
       );
     }
 
@@ -685,23 +724,31 @@ class _JobList extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 20),
       itemCount: jobs.length,
       separatorBuilder: (context, index) => const SizedBox(height: 11),
-      itemBuilder: (context, i) => _JobCard(job: jobs[i], lang: lang),
+      itemBuilder: (context, i) =>
+          _JobCard(job: jobs[i], today: today, locale: locale),
     );
   }
 }
 
 class _JobCard extends StatelessWidget {
-  const _JobCard({required this.job, required this.lang});
+  const _JobCard({
+    required this.job,
+    required this.today,
+    required this.locale,
+  });
 
   final WorkerJob job;
-  final String lang;
+  final DateTime today;
+  final Locale locale;
 
   @override
   Widget build(BuildContext context) {
     final stage = job.stage.colors;
-    final accent = job.overdue
+    final overdue = job.isOverdue(today);
+    final priority = job.isPriority(today);
+    final accent = overdue
         ? StatusColors.overdue.color
-        : job.priority
+        : priority
         ? AppColors.amber
         : stage.color;
 
@@ -735,9 +782,19 @@ class _JobCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _TopRow(job: job, stage: stage, lang: lang),
+                        _TopRow(
+                          job: job,
+                          stage: stage,
+                          lang: locale.languageCode,
+                          priority: priority,
+                        ),
                         const SizedBox(height: 12),
-                        _BottomRow(job: job, stage: stage, lang: lang),
+                        _BottomRow(
+                          job: job,
+                          stage: stage,
+                          overdue: overdue,
+                          due: formatDayMonth(job.dueDate, locale),
+                        ),
                       ],
                     ),
                   ),
@@ -752,11 +809,17 @@ class _JobCard extends StatelessWidget {
 }
 
 class _TopRow extends StatelessWidget {
-  const _TopRow({required this.job, required this.stage, required this.lang});
+  const _TopRow({
+    required this.job,
+    required this.stage,
+    required this.lang,
+    required this.priority,
+  });
 
   final WorkerJob job;
   final StatusColor stage;
   final String lang;
+  final bool priority;
 
   @override
   Widget build(BuildContext context) {
@@ -782,7 +845,7 @@ class _TopRow extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      job.garment.resolve(lang),
+                      job.garment(lang),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -792,7 +855,7 @@ class _TopRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (job.priority && !job.overdue) ...[
+                  if (priority) ...[
                     const SizedBox(width: 7),
                     const Icon(Icons.bolt, size: 15, color: AppColors.amber),
                   ],
@@ -800,7 +863,7 @@ class _TopRow extends StatelessWidget {
               ),
               const SizedBox(height: 1),
               Text(
-                '#${job.order} · ${job.customer.resolve(lang)}',
+                '${job.orderNo} · ${job.customerName}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -824,12 +887,14 @@ class _BottomRow extends StatelessWidget {
   const _BottomRow({
     required this.job,
     required this.stage,
-    required this.lang,
+    required this.overdue,
+    required this.due,
   });
 
   final WorkerJob job;
   final StatusColor stage;
-  final String lang;
+  final bool overdue;
+  final String due;
 
   @override
   Widget build(BuildContext context) {
@@ -866,8 +931,8 @@ class _BottomRow extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        if (job.overdue)
-          _OverduePill(lang: lang)
+        if (overdue)
+          const _OverduePill()
         else
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -875,7 +940,7 @@ class _BottomRow extends StatelessWidget {
               const Icon(Icons.schedule, size: 15, color: AppColors.mutedText),
               const SizedBox(width: 5),
               Text(
-                '${'worker_home_due'.tr()} ${job.due.resolve(lang)}',
+                '${'worker_home_due'.tr()} $due',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -891,9 +956,7 @@ class _BottomRow extends StatelessWidget {
 
 /// The pulsing red "Overdue" pill from the mockup (clock icon + label).
 class _OverduePill extends StatefulWidget {
-  const _OverduePill({required this.lang});
-
-  final String lang;
+  const _OverduePill();
 
   @override
   State<_OverduePill> createState() => _OverduePillState();
