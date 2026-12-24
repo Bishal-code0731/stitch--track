@@ -69,6 +69,7 @@ class LocalJobCardRepository implements JobCardRepository {
           : item.fabricDetails!.trim(),
       notes: notes,
       dueDate: order.deliveryDate,
+      trialDate: order.trialDate,
     );
   }
 

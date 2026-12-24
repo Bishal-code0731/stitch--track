@@ -1,4 +1,7 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:uuid/uuid.dart';
+
+import '../../../../core/config/app_config.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/enums.dart';
@@ -6,6 +9,7 @@ import '../../../notifications/data/local/whatsapp_outbox.dart';
 import '../../../orders/data/local/local_order_repository.dart'
     show rollUpOrderStatus;
 import '../../../orders/data/local/stage_writer.dart';
+import '../../../orders/domain/entities/measurement_utils.dart';
 import '../../../orders/domain/entities/order_exceptions.dart';
 import '../../domain/services/stage_transition_service.dart';
 
@@ -72,6 +76,17 @@ class LocalStageTransitionService implements StageTransitionService {
     );
   }
 
+  /// Re-derives the order's status from all its garments.
+  Future<void> _rollUp(Order order) async {
+    final siblings = await _db.orderItemDao.getByOrder(order.id);
+    final rolled = rollUpOrderStatus(siblings.map((s) => s.stage));
+    if (order.status != rolled) {
+      await _db.orderDao.insertRow(
+        order.copyWith(status: rolled).toCompanion(false),
+      );
+    }
+  }
+
   @override
   Future<StageChangeResult> changeStage({
     required String orderItemId,
@@ -95,13 +110,7 @@ class LocalStageTransitionService implements StageTransitionService {
       uuid: _uuid,
     );
 
-    final siblings = await _db.orderItemDao.getByOrder(order.id);
-    final rolled = rollUpOrderStatus(siblings.map((s) => s.stage));
-    if (order.status != rolled) {
-      await _db.orderDao.insertRow(
-        order.copyWith(status: rolled).toCompanion(false),
-      );
-    }
+    await _rollUp(order);
 
     if (notifyCustomer) {
       await queueWhatsApp(
@@ -118,4 +127,121 @@ class LocalStageTransitionService implements StageTransitionService {
       notified: notifyCustomer,
     );
   });
+
+  @override
+  Future<StageChangeResult> recordTrialOutcome({
+    required String orderItemId,
+    required TrialOutcome outcome,
+    required String changedBy,
+    Map<String, double>? measurements,
+    String? notes,
+    DateTime? newTrialDate,
+    DateTime? deliveryDate,
+    bool notifyCustomer = true,
+    String lang = 'en',
+  }) {
+    final alter = outcome == TrialOutcome.needsAlteration;
+    if (alter && newTrialDate == null) {
+      throw ArgumentError.notNull('newTrialDate');
+    }
+    final to = trialOutcomeStage(outcome);
+    return _db.transaction(() async {
+      final item = await _db.orderItemDao.getById(orderItemId);
+      if (item == null) throw OrderNotFoundException(orderItemId);
+      var order = await _db.orderDao.getById(item.orderId);
+      if (order == null) throw OrderNotFoundException(item.orderId);
+      // Only a garment at its fitting has an outcome.
+      if (item.stage != OrderStatus.trial) {
+        throw InvalidStageTransitionException(
+          '${item.barcode}: trial outcome needs Trial, not ${item.stage.name}.',
+        );
+      }
+      final now = DateTime.now();
+
+      // Corrected measurements: only write (and audit) a real change.
+      var current = item;
+      if (measurements != null) {
+        final before = parseMeasurementValues(item.measurementsJson);
+        final after = {...before, ...measurements};
+        final changed = after.entries.any((e) => before[e.key] != e.value);
+        if (changed) {
+          current = item.copyWith(
+            measurementsJson: encodeMeasurements(
+              after,
+              parseMeasurementUnit(item.measurementsJson),
+            ),
+          );
+          await _db.orderItemDao.insertRow(current.toCompanion(false));
+          await _db.auditLogDao.insertRow(
+            AuditLogsCompanion.insert(
+              id: _uuid.v4(),
+              userId: changedBy,
+              action: 'order_item.update_measurements',
+              entityType: 'order_item',
+              entityId: item.id,
+              branchId: Value(order.branchId),
+              deviceId: AppConfig.localDeviceId,
+              timestamp: now,
+            ),
+          );
+        }
+      }
+
+      // The new fitting (alteration) or a revised delivery date (fit OK).
+      final dated = alter
+          ? order.copyWith(trialDate: Value(newTrialDate))
+          : deliveryDate == null
+          ? order
+          : order.copyWith(deliveryDate: deliveryDate);
+      if (dated != order) {
+        await _db.orderDao.insertRow(dated.toCompanion(false));
+        order = dated;
+      }
+
+      final trimmed = (notes?.trim().isEmpty ?? true) ? null : notes!.trim();
+      await writeItemStage(
+        _db,
+        item: current,
+        to: to,
+        changedBy: changedBy,
+        at: now,
+        note: trimmed,
+        whatsappTriggered: notifyCustomer,
+        uuid: _uuid,
+      );
+      await _rollUp(order);
+
+      if (notifyCustomer) {
+        // Alteration → remind about the new trial; fit OK → ready for pickup.
+        final event = alter
+            ? WhatsAppEventType.trialReminder
+            : WhatsAppEventType.readyForPickup;
+        await queueWhatsApp(
+          _db,
+          orderId: order.id,
+          event: event,
+          message: await renderWhatsApp(
+            _db,
+            event: event,
+            orderNo: order.orderNo,
+            customerId: order.customerId,
+            lang: lang,
+            extra: {
+              'date': messageDate(alter ? newTrialDate! : order.deliveryDate),
+              'stage': customerStageWording(
+                alter ? OrderStatus.trial : to,
+                lang,
+              ),
+            },
+          ),
+          uuid: _uuid,
+        );
+      }
+      return StageChangeResult(
+        from: OrderStatus.trial,
+        to: to,
+        notified: notifyCustomer,
+      );
+    });
+  }
 }

@@ -54,6 +54,14 @@ class JobCardScreen extends ConsumerWidget {
     WidgetRef ref,
     JobCard card,
   ) async {
+    // A fitting has two outcomes, so Trial gets its own screen.
+    if (card.stage == OrderStatus.trial) {
+      final saved = await context.push<bool>(
+        Routes.trialOutcome(card.orderItemId),
+      );
+      if (saved ?? false) _refresh(ref);
+      return;
+    }
     final next = lifecycleNextStage(card.stage);
     if (next == null || card.stage == OrderStatus.ready) return;
     final changed = await showConfirmStageSheet(
@@ -808,8 +816,10 @@ String jobPrimaryLabel(OrderStatus stage) => switch (stage) {
   OrderStatus.booked => 'job_start'.tr(
     namedArgs: {'stage': OrderStatus.cutting.labelKey.tr()},
   ),
-  OrderStatus.cutting || OrderStatus.stitching || OrderStatus.trial =>
-    'job_mark_done'.tr(namedArgs: {'stage': stage.labelKey.tr()}),
+  OrderStatus.cutting || OrderStatus.stitching => 'job_mark_done'.tr(
+    namedArgs: {'stage': stage.labelKey.tr()},
+  ),
+  OrderStatus.trial => 'job_trial_outcome'.tr(),
   OrderStatus.ready || OrderStatus.delivered => '${stage.labelKey.tr()} ✓',
   OrderStatus.cancelled => 'job_cancelled'.tr(),
 };

@@ -44,6 +44,7 @@ class JobCard {
     required this.instructions,
     required this.notes,
     required this.dueDate,
+    this.trialDate,
     this.fabric,
   });
 
@@ -66,6 +67,9 @@ class JobCard {
   final String? fabric;
   final List<GarmentNoteEntity> notes;
   final DateTime dueDate;
+
+  /// The order's fitting date, if one is booked.
+  final DateTime? trialDate;
 
   String garment(String lang) => lang == 'ne' ? garmentNe : garmentEn;
 }

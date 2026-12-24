@@ -101,7 +101,10 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
       );
       if (!mounted) return;
       final next = garment.nextStage;
-      if (exit == _SheetExit.advance && next != null) {
+      if (exit == _SheetExit.advance && garment.stage == OrderStatus.trial) {
+        // Fittings branch (fit OK / alteration), so they get their own screen.
+        await context.push<bool>(Routes.trialOutcome(garment.orderItemId));
+      } else if (exit == _SheetExit.advance && next != null) {
         // Confirming goes through the stage-transition service; "Done" means scan on.
         await showConfirmStageSheet(
           context,

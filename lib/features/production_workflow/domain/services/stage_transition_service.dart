@@ -17,6 +17,17 @@ OrderStatus? lifecycleNextStage(OrderStatus from) => switch (from) {
 bool isAllowedStageTransition(OrderStatus from, OrderStatus to) =>
     lifecycleNextStage(from) == to;
 
+/// What happened at the fitting.
+enum TrialOutcome { fitOk, needsAlteration }
+
+/// Where each trial outcome sends the garment — the lifecycle's one
+/// non-linear branch: a good fit moves on to Ready, an alteration loops
+/// back to Stitching (then forward to a fresh Trial).
+OrderStatus trialOutcomeStage(TrialOutcome outcome) => switch (outcome) {
+  TrialOutcome.fitOk => OrderStatus.ready,
+  TrialOutcome.needsAlteration => OrderStatus.stitching,
+};
+
 /// Which WhatsApp template a move to [to] uses.
 WhatsAppEventType stageChangeEvent(OrderStatus to) => switch (to) {
   OrderStatus.trial => WhatsAppEventType.trialReminder,
@@ -97,6 +108,24 @@ abstract interface class StageTransitionService {
     required String changedBy,
     String? note,
     bool notifyCustomer = false,
+    String lang = 'en',
+  });
+
+  /// Records a garment's fitting (it must be at Trial). [TrialOutcome.fitOk]
+  /// moves it to Ready, optionally with a new [deliveryDate];
+  /// [TrialOutcome.needsAlteration] sends it back to Stitching with [notes]
+  /// and a required [newTrialDate]. Corrected [measurements] (same unit) are
+  /// saved either way. With [notifyCustomer], queues the pickup message
+  /// (fit OK) or a trial reminder for the new date (alteration).
+  Future<StageChangeResult> recordTrialOutcome({
+    required String orderItemId,
+    required TrialOutcome outcome,
+    required String changedBy,
+    Map<String, double>? measurements,
+    String? notes,
+    DateTime? newTrialDate,
+    DateTime? deliveryDate,
+    bool notifyCustomer = true,
     String lang = 'en',
   });
 }
