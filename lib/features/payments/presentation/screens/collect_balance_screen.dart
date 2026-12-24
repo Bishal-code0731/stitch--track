@@ -17,6 +17,7 @@ import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/navy_screen_header.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../orders/presentation/providers/order_bundle_provider.dart';
+import '../../../orders/presentation/providers/order_detail_providers.dart';
 import '../../domain/entities/collect_payment.dart';
 import '../providers/payment_providers.dart';
 
@@ -78,7 +79,15 @@ class _CollectBalanceScreenState extends ConsumerState<CollectBalanceScreen> {
               collectedBy: ref.read(authSessionProvider).value?.id ?? '',
             ),
           );
-      ref.invalidate(orderBundleProvider(widget.orderId));
+      invalidateOrder(
+        ref,
+        widget.orderId,
+        customerId: ref
+            .read(orderBundleProvider(widget.orderId))
+            .value
+            ?.order
+            .customerId,
+      );
       if (mounted) setState(() => _result = result);
     } on PaymentRejectedException catch (e) {
       if (mounted) showAppToast(context, 'collect_err_${e.reason.name}'.tr());

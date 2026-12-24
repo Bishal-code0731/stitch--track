@@ -27,3 +27,38 @@ class OrderAlreadyFinalException extends OrderException {
 class InvalidStageTransitionException extends OrderException {
   const InvalidStageTransitionException(super.message);
 }
+
+/// Why an edit or cancellation was refused by the repository.
+enum OrderEditRejection {
+  /// The order is cancelled; it can no longer be edited.
+  cancelled,
+
+  /// Cancelling an order that is already cancelled.
+  alreadyCancelled,
+
+  /// Some garments were already handed over, so the order can't be cancelled.
+  hasDeliveredItems,
+
+  /// The garment's stage is past what this user's role may edit.
+  itemLocked,
+
+  /// A quantity below 1.
+  invalidQuantity,
+
+  /// Trial date falls after the delivery date.
+  invalidDates,
+
+  /// The new total would be less than what the customer already paid.
+  belowPaid,
+}
+
+/// A business rule blocked an edit or cancellation (see [reason]).
+class OrderEditRejectedException extends OrderException {
+  const OrderEditRejectedException(this.reason)
+    : super('Order change rejected by a business rule.');
+
+  final OrderEditRejection reason;
+
+  @override
+  String toString() => 'OrderEditRejectedException: ${reason.name}';
+}

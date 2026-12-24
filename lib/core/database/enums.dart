@@ -30,7 +30,8 @@ enum CancelledReason { customerCancelled, duplicate, fabricUnavailable, other }
 enum PaymentMode { cash, card, upi, bank }
 
 /// Whether a payment is the advance or the balance.
-enum PaymentType { advance, balance }
+/// `refund` is money handed back when a cancelled order's advance is returned.
+enum PaymentType { advance, balance, refund }
 
 /// Which lifecycle event a WhatsApp template is for.
 enum WhatsAppEventType { orderConfirmed, trialReminder, readyForPickup, custom }

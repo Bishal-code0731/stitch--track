@@ -70,3 +70,16 @@ double orderSubtotal(Iterable<({double price, int quantity})> lines) {
   }
   return (sum * 100).round() / 100;
 }
+
+/// The VAT rate an existing order was priced at (falls back to [fallback] when
+/// nothing is taxable), so edits re-price at the same rate.
+double effectiveVatRate({
+  required double subtotal,
+  required double discount,
+  required double taxAmount,
+  required double fallback,
+}) {
+  final taxable = subtotal - discount;
+  if (taxable <= 0) return fallback;
+  return taxAmount / taxable;
+}

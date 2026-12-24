@@ -60,6 +60,10 @@ class NewOrderRequest {
 }
 
 /// Fields editable via `updateOrder` (Phase 03 Step 14).
+///
+/// Rules (enforced by the repository): no edits once delivered or cancelled;
+/// quantity changes follow `canEditAtStage` for the updater's role; trial on or
+/// before delivery; the new total can't drop below what's already been paid.
 @immutable
 class UpdateOrderRequest {
   const UpdateOrderRequest({
@@ -69,9 +73,13 @@ class UpdateOrderRequest {
     this.deliveryDate,
     this.notes,
     this.updatedBy,
+    this.itemQuantities,
   });
 
   final String orderId;
+
+  /// New quantity per order item id; items not listed keep their quantity.
+  final Map<String, int>? itemQuantities;
 
   /// When set, the change is written to the audit log under this user.
   final String? updatedBy;

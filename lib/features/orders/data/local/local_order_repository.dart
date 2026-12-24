@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/enums.dart';
+import '../../domain/entities/edit_rights.dart';
 import '../../domain/entities/order_activity.dart';
 import '../../domain/entities/order_entity.dart';
 import '../../domain/entities/measurement_utils.dart';
@@ -14,6 +15,7 @@ import '../../domain/entities/stage_timeline.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../../notifications/domain/message_template.dart';
 import '../../../payments/data/local/receipt_numbers.dart';
+import '../../../payments/domain/entities/net_paid.dart';
 import 'order_mappers.dart';
 
 /// Drift-backed [OrderRepository] — the only implementation before Phase 09.
@@ -340,6 +342,14 @@ class LocalOrderRepository implements OrderRepository {
     String nameOf(String id) => users[id]?.name ?? id;
     String roleOf(String id) => roles[users[id]?.roleId] ?? '';
 
+    final history = await getStatusHistory(orderId);
+    // Cancelling writes one history row per garment; the order.cancel audit row
+    // stands for all of them and carries their shared note.
+    final cancelNote = history
+        .where((h) => h.toStatus == OrderStatus.cancelled && h.notes != null)
+        .map((h) => h.notes)
+        .firstOrNull;
+
     final entries = <ActivityEntry>[
       // Audit rows for the order or its garments. Stage and payment audits are
       // skipped: status history / Payments below carry the same event with detail.
@@ -355,17 +365,19 @@ class LocalOrderRepository implements OrderRepository {
             at: a.timestamp,
             orderItemId: itemIds.contains(a.entityId) ? a.entityId : null,
             branchId: a.branchId,
+            note: a.action == 'order.cancel' ? cancelNote : null,
           ),
-      for (final h in await getStatusHistory(orderId))
-        ActivityEntry(
-          kind: ActivityKind.stage,
-          action: 'stage',
-          actorName: nameOf(h.changedBy),
-          actorRole: roleOf(h.changedBy),
-          at: h.changedAt,
-          orderItemId: h.orderItemId,
-          toStage: h.toStatus,
-        ),
+      for (final h in history)
+        if (h.toStatus != OrderStatus.cancelled)
+          ActivityEntry(
+            kind: ActivityKind.stage,
+            action: 'stage',
+            actorName: nameOf(h.changedBy),
+            actorRole: roleOf(h.changedBy),
+            at: h.changedAt,
+            orderItemId: h.orderItemId,
+            toStage: h.toStatus,
+          ),
       for (final p in await _db.paymentDao.getByOrder(orderId))
         ActivityEntry(
           kind: ActivityKind.payment,
@@ -428,43 +440,76 @@ class LocalOrderRepository implements OrderRepository {
     if (order.status == OrderStatus.delivered) {
       throw OrderAlreadyFinalException(order.orderNo);
     }
-
-    final discount = request.discount ?? order.discount;
-    final pricing = OrderPricing.compute(
-      subtotal: order.subtotal,
-      discount: discount,
-      vatRate: _rateOf(order),
-    );
-
-    await _db.orderDao.insertRow(
-      order
-          .copyWith(
-            discount: pricing.discount,
-            taxAmount: pricing.vatAmount,
-            totalAmount: pricing.total,
-            balanceDue: pricing.balanceAfter(order.advancePaid),
-            trialDate: Value(request.trialDate ?? order.trialDate),
-            deliveryDate: request.deliveryDate ?? order.deliveryDate,
-            notes: Value(request.notes ?? order.notes),
-          )
-          .toCompanion(false),
-    );
-    if (request.updatedBy != null) {
-      await _db.auditLogDao.insertRow(
-        AuditLogsCompanion.insert(
-          id: _uuid.v4(),
-          userId: request.updatedBy!,
-          action: 'order.update',
-          entityType: 'order',
-          entityId: order.id,
-          branchId: Value(order.branchId),
-          deviceId: AppConfig.localDeviceId,
-          timestamp: DateTime.now(),
-        ),
-      );
+    if (order.status == OrderStatus.cancelled) {
+      throw const OrderEditRejectedException(OrderEditRejection.cancelled);
     }
 
-    return (await getOrderById(request.orderId))!;
+    final trial = request.trialDate ?? order.trialDate;
+    final delivery = request.deliveryDate ?? order.deliveryDate;
+    if (trial != null && _dayOf(trial).isAfter(_dayOf(delivery))) {
+      throw const OrderEditRejectedException(OrderEditRejection.invalidDates);
+    }
+
+    // Quantity edits: each changed garment must still be editable for this role.
+    final items = await _db.orderItemDao.getByOrder(order.id);
+    final qty = {for (final i in items) i.id: i.quantity};
+    final changes = request.itemQuantities ?? const <String, int>{};
+    final isAdmin = await _isAdmin(request.updatedBy);
+    for (final e in changes.entries) {
+      final item = items.where((i) => i.id == e.key).firstOrNull;
+      if (item == null) throw OrderNotFoundException(e.key);
+      if (e.value < 1) {
+        throw const OrderEditRejectedException(
+          OrderEditRejection.invalidQuantity,
+        );
+      }
+      if (e.value != item.quantity &&
+          !canEditAtStage(item.stage, isAdmin: isAdmin)) {
+        throw const OrderEditRejectedException(OrderEditRejection.itemLocked);
+      }
+      qty[item.id] = e.value;
+    }
+
+    final pricing = OrderPricing.compute(
+      subtotal: orderSubtotal(
+        items.map((i) => (price: i.price, quantity: qty[i.id]!)),
+      ),
+      discount: request.discount ?? order.discount,
+      vatRate: _rateOf(order),
+    );
+    // Balance is total minus everything actually paid (advance + collections).
+    final paid = await _netPaidOf(order.id);
+    if (pricing.total < paid - 0.005) {
+      throw const OrderEditRejectedException(OrderEditRejection.belowPaid);
+    }
+
+    return _db.transaction(() async {
+      for (final item in items) {
+        if (qty[item.id] != item.quantity) {
+          await _db.orderItemDao.insertRow(
+            item.copyWith(quantity: qty[item.id]).toCompanion(false),
+          );
+        }
+      }
+      await _db.orderDao.insertRow(
+        order
+            .copyWith(
+              subtotal: pricing.subtotal,
+              discount: pricing.discount,
+              taxAmount: pricing.vatAmount,
+              totalAmount: pricing.total,
+              balanceDue: pricing.balanceAfter(paid),
+              trialDate: Value(trial),
+              deliveryDate: delivery,
+              notes: Value(request.notes ?? order.notes),
+            )
+            .toCompanion(false),
+      );
+      if (request.updatedBy != null) {
+        await _audit(request.updatedBy!, 'order.update', order);
+      }
+      return (await getOrderById(request.orderId))!;
+    });
   }
 
   @override
@@ -480,14 +525,58 @@ class LocalOrderRepository implements OrderRepository {
     if (order.status == OrderStatus.delivered) {
       throw OrderAlreadyFinalException(order.orderNo);
     }
+    if (order.status == OrderStatus.cancelled) {
+      throw const OrderEditRejectedException(
+        OrderEditRejection.alreadyCancelled,
+      );
+    }
+    final items = await _db.orderItemDao.getByOrder(orderId);
+    // A garment already handed over can't be un-delivered by cancelling.
+    if (items.any((i) => i.stage == OrderStatus.delivered)) {
+      throw const OrderEditRejectedException(
+        OrderEditRejection.hasDeliveredItems,
+      );
+    }
+
+    final payments = await _db.paymentDao.getByOrder(orderId);
+    final paid = netPaid(payments.map((p) => (type: p.type, amount: p.amount)));
+    final now = DateTime.now();
+    final trimmedNote = (note?.trim().isEmpty ?? true) ? null : note!.trim();
 
     return _db.transaction(() async {
-      // Cancel every not-yet-delivered item; delivered ones stay delivered.
-      final items = await _db.orderItemDao.getByOrder(orderId);
+      // Every garment moves to Cancelled; the audit note rides on its history row.
       for (final item in items) {
-        if (item.stage == OrderStatus.delivered) continue;
+        await _db.orderStatusHistoryDao.insertRow(
+          OrderStatusHistoriesCompanion.insert(
+            id: _uuid.v4(),
+            orderItemId: item.id,
+            fromStatus: item.stage,
+            toStatus: OrderStatus.cancelled,
+            changedBy: cancelledBy,
+            changedAt: now,
+            notes: Value(trimmedNote),
+            whatsappTriggered: false,
+          ),
+        );
         await _db.orderItemDao.insertRow(
           item.copyWith(stage: OrderStatus.cancelled).toCompanion(false),
+        );
+      }
+
+      // Refunding hands back everything paid, recorded as a `refund` payment.
+      // Either way nothing is left to collect on a cancelled order.
+      if (refundAdvance && paid > 0) {
+        await _db.paymentDao.insertRow(
+          PaymentsCompanion.insert(
+            id: _uuid.v4(),
+            orderId: orderId,
+            amount: paid,
+            mode: payments.isEmpty ? PaymentMode.cash : payments.first.mode,
+            type: PaymentType.refund,
+            receiptNo: await nextReceiptNo(_db),
+            collectedBy: cancelledBy,
+            collectedAt: now,
+          ),
         );
       }
 
@@ -498,13 +587,51 @@ class LocalOrderRepository implements OrderRepository {
               cancelledReason: Value(reason),
               cancelledBy: Value(cancelledBy),
               refundAdvance: Value(refundAdvance),
-              notes: Value(note ?? order.notes),
+              balanceDue: 0,
             )
             .toCompanion(false),
       );
+      await _audit(cancelledBy, 'order.cancel', order, at: now);
       return (await getOrderById(orderId))!;
     });
   }
+
+  /// Writes one audit row against [order].
+  Future<void> _audit(
+    String userId,
+    String action,
+    Order order, {
+    DateTime? at,
+  }) => _db.auditLogDao.insertRow(
+    AuditLogsCompanion.insert(
+      id: _uuid.v4(),
+      userId: userId,
+      action: action,
+      entityType: 'order',
+      entityId: order.id,
+      branchId: Value(order.branchId),
+      deviceId: AppConfig.localDeviceId,
+      timestamp: at ?? DateTime.now(),
+    ),
+  );
+
+  /// Advance + balance payments minus refunds for [orderId].
+  Future<double> _netPaidOf(String orderId) async => netPaid(
+    (await _db.paymentDao.getByOrder(
+      orderId,
+    )).map((p) => (type: p.type, amount: p.amount)),
+  );
+
+  /// Whether [userId] holds the Admin role (unknown users are treated as not).
+  Future<bool> _isAdmin(String? userId) async {
+    if (userId == null) return false;
+    final user = await _db.userDao.getById(userId);
+    if (user == null) return false;
+    final role = await _db.roleDao.getById(user.roleId);
+    return role?.name == 'Admin';
+  }
+
+  static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
   @override
   Future<OrderWithItems> updateItemStage({
@@ -646,11 +773,12 @@ class LocalOrderRepository implements OrderRepository {
       orderNo.replaceAll(RegExp(r'[^0-9]'), '');
 
   /// VAT rate implied by an existing order's stored amounts (so an edit keeps the same rate).
-  static double _rateOf(Order order) {
-    final taxable = order.subtotal - order.discount;
-    if (taxable <= 0) return AppConfig.defaultVatRate;
-    return order.taxAmount / taxable;
-  }
+  static double _rateOf(Order order) => effectiveVatRate(
+    subtotal: order.subtotal,
+    discount: order.discount,
+    taxAmount: order.taxAmount,
+    fallback: AppConfig.defaultVatRate,
+  );
 }
 
 OrderStatus rollUpOrderStatus(Iterable<OrderStatus> itemStages) {

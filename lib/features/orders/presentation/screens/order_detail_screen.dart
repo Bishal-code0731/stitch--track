@@ -20,14 +20,15 @@ import '../../../branches/domain/entities/branch_entity.dart';
 import '../../../branches/presentation/providers/branch_providers.dart';
 import '../../domain/entities/customer_update.dart';
 import '../../domain/entities/edit_rights.dart';
+import '../../../payments/domain/entities/net_paid.dart';
 import '../../domain/entities/order_activity.dart';
 import '../../domain/entities/measurement_utils.dart';
 import '../../domain/entities/order_entity.dart';
 import '../../domain/entities/order_requests.dart';
 import '../../domain/entities/stage_timeline.dart';
 import '../providers/order_bundle_provider.dart';
+import '../providers/order_detail_providers.dart';
 import '../providers/order_providers.dart';
-import '../providers/orders_list_provider.dart';
 import '../widgets/measurement_grid.dart';
 import '../widgets/reassign_branch_sheet.dart';
 import '../widgets/stage_pill.dart';
@@ -35,19 +36,6 @@ import 'new_order_measurements_screen.dart' show measurementFieldLabel;
 
 const _waGreen = Color(0xFF25D366);
 const _tint = Color(0xFFEEF2FA);
-
-/// Per-order stage history (all garments), oldest first.
-final orderHistoryProvider = FutureProvider.autoDispose
-    .family<List<StatusChangeEntity>, String>(
-      (ref, orderId) =>
-          ref.watch(orderRepositoryProvider).getStatusHistory(orderId),
-    );
-
-/// Audit trail + messages for the Admin Activity tab.
-final orderActivityProvider = FutureProvider.autoDispose
-    .family<OrderActivity, String>(
-      (ref, orderId) => ref.watch(orderRepositoryProvider).getActivity(orderId),
-    );
 
 /// Order Detail (built to `Order Detail (Counter).html` / `(Admin).html`):
 /// Items, Measurements, Payments, Schedule; Admins also get branch chip, reassign and Activity.
@@ -67,12 +55,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   bool _busy = false;
 
   /// Reloads this order and anything listing it.
-  void _refresh() {
-    ref.invalidate(orderBundleProvider(widget.orderId));
-    ref.invalidate(orderHistoryProvider(widget.orderId));
-    ref.invalidate(ordersListProvider);
-    ref.invalidate(orderActivityProvider(widget.orderId));
-  }
+  void _refresh() => invalidateOrder(ref, widget.orderId);
 
   String get _userId => ref.read(authSessionProvider).value?.id ?? '';
 
@@ -114,11 +97,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               NavyScreenHeader(
                 title: b.order.orderNo,
                 actions: [
-                  if (isAdmin && branches.where((x) => x.isActive).length > 1)
+                  if (_canEdit(b) || _canReassign(isAdmin, branches))
                     HeaderIconButton(
                       icon: Icons.more_horiz,
-                      tooltip: 'orders_reassign'.tr(),
-                      onTap: () => _reassign(b, branches, lang),
+                      tooltip: 'detail_more'.tr(),
+                      onTap: () => _moreActions(b, branches, lang, isAdmin),
                     ),
                 ],
                 bottom: _Hero(
@@ -135,6 +118,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 tab: tab,
                 onTap: (t) => setState(() => _tab = t),
               ),
+              if (b.order.status == OrderStatus.cancelled)
+                _CancelledBanner(order: b.order),
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () async {
@@ -204,6 +189,62 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         },
       ),
     );
+  }
+
+  static bool _canEdit(OrderBundle b) =>
+      b.order.status != OrderStatus.delivered &&
+      b.order.status != OrderStatus.cancelled;
+
+  static bool _canReassign(bool isAdmin, List<BranchEntity> branches) =>
+      isAdmin && branches.where((x) => x.isActive).length > 1;
+
+  /// The header ⋯ menu: Edit / cancel order, and (Admin) move to another branch.
+  Future<void> _moreActions(
+    OrderBundle b,
+    List<BranchEntity> branches,
+    String lang,
+    bool isAdmin,
+  ) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_canEdit(b))
+                ListTile(
+                  leading: const Icon(
+                    Icons.edit_outlined,
+                    color: AppColors.navy,
+                  ),
+                  title: Text('detail_edit_order'.tr()),
+                  subtitle: Text('detail_edit_sub'.tr()),
+                  onTap: () => Navigator.of(ctx).pop('edit'),
+                ),
+              if (_canReassign(isAdmin, branches))
+                ListTile(
+                  leading: const Icon(
+                    Icons.storefront_outlined,
+                    color: AppColors.navy,
+                  ),
+                  title: Text('orders_reassign'.tr()),
+                  onTap: () => Navigator.of(ctx).pop('reassign'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'reassign') return _reassign(b, branches, lang);
+    // The edit screen refreshes this order's data itself when it saves.
+    await context.push<bool>(Routes.editOrder(b.order.id));
   }
 
   Future<void> _reassign(
@@ -1011,7 +1052,10 @@ class _PaymentsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final locale = localeFromCode(lang);
     final o = bundle.order;
-    final paid = o.totalAmount - o.balanceDue;
+    // From the payment rows so refunds on a cancelled order are netted out.
+    final paid = netPaid(
+      bundle.payments.map((p) => (type: p.type, amount: p.amount)),
+    );
     Widget line(String label, String value, {Color? color}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -1042,6 +1086,7 @@ class _PaymentsTab extends StatelessWidget {
       required String sub,
       required double amount,
       bool due = false,
+      bool refund = false,
     }) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
       child: Row(
@@ -1084,11 +1129,15 @@ class _PaymentsTab extends StatelessWidget {
             ),
           ),
           Text(
-            formatMoney(amount, locale),
+            refund
+                ? '− ${formatMoney(amount, locale)}'
+                : formatMoney(amount, locale),
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
-              color: due ? _amberDk : AppColors.ink,
+              color: refund
+                  ? StatusColors.overdue.color
+                  : (due ? _amberDk : AppColors.ink),
             ),
           ),
         ],
@@ -1165,6 +1214,7 @@ class _PaymentsTab extends StatelessWidget {
                   sub:
                       '${formatShortDate(p.collectedAt, locale)} · ${p.receiptNo}',
                   amount: p.amount,
+                  refund: p.type == PaymentType.refund,
                 ),
               if (o.balanceDue > 0) ...[
                 const Divider(height: 1, color: AppColors.hairline),
@@ -1684,6 +1734,13 @@ class _ActivityTab extends ConsumerWidget {
         e.orderItemId != null
             ? 'act_measure'.tr(namedArgs: {'g': _garment(e.orderItemId)})
             : 'act_updated'.tr(),
+      ActivityKind.payment when e.paymentType == PaymentType.refund =>
+        'act_refund'.tr(
+          namedArgs: {
+            'amt': formatMoney(e.amount ?? 0, locale),
+            'mode': 'review_${(e.paymentMode ?? PaymentMode.cash).name}'.tr(),
+          },
+        ),
       ActivityKind.payment => 'act_payment'.tr(
         namedArgs: {
           'type': 'act_pay_${(e.paymentType ?? PaymentType.balance).name}'.tr(),
@@ -1784,6 +1841,19 @@ class _ActivityTab extends ConsumerWidget {
                                         color: AppColors.mutedText,
                                       ),
                                     ),
+                                    // The note recorded with the event (e.g. why it was cancelled).
+                                    if (entries[i].note != null) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '"${entries[i].note!}"',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontStyle: FontStyle.italic,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.ink,
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -1933,6 +2003,47 @@ class _MessageStatus extends StatelessWidget {
           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c),
         ),
       ],
+    );
+  }
+}
+
+/// Red strip under the tabs on a cancelled order: reason + what happened to the money.
+class _CancelledBanner extends StatelessWidget {
+  const _CancelledBanner({required this.order});
+
+  final OrderEntity order;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = [
+      'detail_cancelled'.tr(),
+      if (order.cancelledReason != null)
+        'edit_reason_${order.cancelledReason!.name}'.tr(),
+      if (order.advancePaid > 0 || order.refundAdvance == true)
+        (order.refundAdvance ?? false)
+            ? 'detail_refunded'.tr()
+            : 'detail_kept'.tr(),
+    ];
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFFFBE9E7),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          const Icon(Icons.block, size: 16, color: Color(0xFFDC2626)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              parts.join(' · '),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFFDC2626),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

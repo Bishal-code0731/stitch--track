@@ -20,6 +20,7 @@ class ActivityEntry {
     this.amount,
     this.paymentMode,
     this.paymentType,
+    this.note,
   });
 
   final ActivityKind kind;
@@ -37,6 +38,9 @@ class ActivityEntry {
   final double? amount;
   final PaymentMode? paymentMode;
   final PaymentType? paymentType;
+
+  /// Free-text note recorded with the event (e.g. the cancellation audit note).
+  final String? note;
 }
 
 /// One WhatsApp/SMS message logged for the order.

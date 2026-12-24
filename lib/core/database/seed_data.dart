@@ -329,6 +329,7 @@ Future<void> seedDatabase(
         orderDate: days(-14),
         deliveryDate: days(-6),
         advance: 4000,
+        collected: 520,
         createdBy: 'u-counter',
       ),
       _order(
@@ -387,26 +388,54 @@ Future<void> seedDatabase(
         whatsappTriggered: true,
       ),
     ]);
+    // Every seeded advance/collection has its Payment row, so
+    // balance_due == total − payments for each order.
     b.insertAll(db.payments, [
-      PaymentsCompanion.insert(
-        id: 'pay-1',
-        orderId: 'ord-1',
-        amount: 2000,
-        mode: PaymentMode.cash,
-        type: PaymentType.advance,
-        receiptNo: 'RC-0001',
-        collectedBy: 'u-counter',
-        collectedAt: days(-5),
+      _payment(
+        'pay-1',
+        'ord-1',
+        2000,
+        PaymentMode.cash,
+        PaymentType.advance,
+        'RC-0001',
+        days(-5),
       ),
-      PaymentsCompanion.insert(
-        id: 'pay-2',
-        orderId: 'ord-4',
-        amount: 4000,
-        mode: PaymentMode.upi,
-        type: PaymentType.balance,
-        receiptNo: 'RC-0002',
-        collectedBy: 'u-counter',
-        collectedAt: days(-6),
+      _payment(
+        'pay-2',
+        'ord-2',
+        1000,
+        PaymentMode.upi,
+        PaymentType.advance,
+        'RC-0002',
+        days(-4),
+      ),
+      _payment(
+        'pay-3',
+        'ord-3',
+        1800,
+        PaymentMode.cash,
+        PaymentType.advance,
+        'RC-0003',
+        days(-8),
+      ),
+      _payment(
+        'pay-4',
+        'ord-4',
+        4000,
+        PaymentMode.upi,
+        PaymentType.advance,
+        'RC-0004',
+        days(-14),
+      ),
+      // ord-4 was delivered, so its remaining 520 (4000 + 13% VAT − advance) was collected.
+      _payment(
+        'pay-5',
+        'ord-4',
+        520,
+        PaymentMode.cash,
+        PaymentType.balance,
+        'RC-0005',
+        days(-6),
       ),
     ]);
     b.insert(
@@ -472,6 +501,7 @@ OrdersCompanion _order(
   DateTime? trialDate,
   required DateTime deliveryDate,
   required double advance,
+  double collected = 0,
   required String createdBy,
 }) {
   return OrdersCompanion.insert(
@@ -489,7 +519,7 @@ OrdersCompanion _order(
     taxAmount: total * 0.13,
     totalAmount: total * 1.13,
     advancePaid: advance,
-    balanceDue: total * 1.13 - advance,
+    balanceDue: total * 1.13 - advance - collected,
     createdBy: createdBy,
     createdAt: orderDate,
   );
@@ -514,3 +544,22 @@ OrderItemsCompanion _item(
     price: price,
   );
 }
+
+PaymentsCompanion _payment(
+  String id,
+  String orderId,
+  double amount,
+  PaymentMode mode,
+  PaymentType type,
+  String receiptNo,
+  DateTime at,
+) => PaymentsCompanion.insert(
+  id: id,
+  orderId: orderId,
+  amount: amount,
+  mode: mode,
+  type: type,
+  receiptNo: receiptNo,
+  collectedBy: 'u-counter',
+  collectedAt: at,
+);
