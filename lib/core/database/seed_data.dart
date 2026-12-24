@@ -347,12 +347,52 @@ Future<void> seedDatabase(
       ),
     ]);
     b.insertAll(db.orderItems, [
-      _item('oi-1a', 'ord-1', gShirt, 'TS-0001-1', OrderStatus.stitching, 2200),
-      _item('oi-1b', 'ord-1', gSuit, 'TS-0001-2', OrderStatus.cutting, 3000),
-      _item('oi-2a', 'ord-2', gBlouse, 'TS-0002-1', OrderStatus.trial, 2600),
+      _item(
+        'oi-1a',
+        'ord-1',
+        gShirt,
+        'TS-0001-1',
+        OrderStatus.stitching,
+        2200,
+        measurements:
+            '{"unit":"in","chest":40,"waist":36,"shoulder":18,"sleeve":24,"length":29,"collar":16}',
+        fabric: 'Off-white cotton',
+        notes:
+            'Slim fit through chest & waist\nShorter collar — customer preference',
+      ),
+      _item(
+        'oi-1b',
+        'ord-1',
+        gSuit,
+        'TS-0001-2',
+        OrderStatus.cutting,
+        3000,
+        measurements:
+            '{"unit":"in","chest":41,"waist":35,"shoulder":18.5,"sleeve":24.5,"length":30}',
+        fabric: 'Navy wool blend',
+        notes: 'Double-stitch the cuffs',
+      ),
+      _item(
+        'oi-2a',
+        'ord-2',
+        gBlouse,
+        'TS-0002-1',
+        OrderStatus.trial,
+        2600,
+        measurements:
+            '{"unit":"cm","bust":86,"waist":70,"shoulder":36,"length":40}',
+      ),
       _item('oi-3a', 'ord-3', gTrouser, 'TS-0003-1', OrderStatus.ready, 1800),
       _item('oi-4a', 'ord-4', gSuit, 'TS-0004-1', OrderStatus.delivered, 4000),
-      _item('oi-5a', 'ord-5', gShirt, 'TS-0005-1', OrderStatus.booked, 3000),
+      _item(
+        'oi-5a',
+        'ord-5',
+        gShirt,
+        'TS-0005-1',
+        OrderStatus.booked,
+        3000,
+        measurements: '{"unit":"in","chest":38,"waist":34,"length":28}',
+      ),
     ]);
   });
 
@@ -580,17 +620,22 @@ OrderItemsCompanion _item(
   String garmentTemplateId,
   String barcode,
   OrderStatus stage,
-  double price,
-) {
+  double price, {
+  String measurements = '{"unit":"in"}',
+  String? fabric,
+  String? notes,
+}) {
   return OrderItemsCompanion.insert(
     id: id,
     orderId: orderId,
     garmentTemplateId: garmentTemplateId,
     quantity: 1,
-    measurementsJson: '{"unit":"in"}',
+    measurementsJson: measurements,
     barcode: barcode,
     stage: stage,
     price: price,
+    fabricDetails: Value(fabric),
+    notes: Value(notes),
   );
 }
 

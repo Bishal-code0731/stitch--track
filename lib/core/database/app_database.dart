@@ -27,6 +27,7 @@ part 'app_database.g.dart';
     Notifications,
     AuditLogs,
     OfflineActionQueues,
+    GarmentNotes,
   ],
   daos: [
     ShopProfileDao,
@@ -44,13 +45,14 @@ part 'app_database.g.dart';
     NotificationDao,
     AuditLogDao,
     OfflineActionQueueDao,
+    GarmentNoteDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

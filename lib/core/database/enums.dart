@@ -47,3 +47,15 @@ enum OfflineAction { create, update }
 
 /// Sync state of a queued offline mutation.
 enum OfflineSyncStatus { pending, synced, failed }
+
+/// A worker's remark on a garment (Job Card "Add note") or a flagged problem ("Report issue").
+enum GarmentNoteKind { note, issue }
+
+/// What a "Report issue" flags to the counter.
+enum GarmentIssueType {
+  fabricShortage,
+  measurementUnclear,
+  fabricDamage,
+  machineProblem,
+  other,
+}

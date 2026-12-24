@@ -221,6 +221,20 @@ class AuditLogDao extends DatabaseAccessor<AppDatabase>
       (delete(auditLogs)..where((t) => t.id.equals(id))).go();
 }
 
+@DriftAccessor(tables: [GarmentNotes])
+class GarmentNoteDao extends DatabaseAccessor<AppDatabase>
+    with _$GarmentNoteDaoMixin {
+  GarmentNoteDao(super.db);
+  Future<List<GarmentNote>> getAll() => select(garmentNotes).get();
+  Future<List<GarmentNote>> getByOrderItem(String orderItemId) =>
+      (select(garmentNotes)
+            ..where((t) => t.orderItemId.equals(orderItemId))
+            ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+          .get();
+  Future<void> insertRow(GarmentNotesCompanion row) =>
+      into(garmentNotes).insertOnConflictUpdate(row);
+}
+
 @DriftAccessor(tables: [OfflineActionQueues])
 class OfflineActionQueueDao extends DatabaseAccessor<AppDatabase>
     with _$OfflineActionQueueDaoMixin {

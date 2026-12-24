@@ -768,7 +768,7 @@ class _JobCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadii.card),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadii.card),
-        onTap: () {},
+        onTap: () => context.push(Routes.jobCard(job.orderItemId)),
         child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(

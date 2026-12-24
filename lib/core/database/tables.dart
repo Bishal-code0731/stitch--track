@@ -224,6 +224,22 @@ class AuditLogs extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Job Card notes and issue reports on one garment (not in the original model; see PROGRESS).
+@DataClassName('GarmentNote')
+class GarmentNotes extends Table {
+  TextColumn get id => text()();
+  TextColumn get orderItemId => text()();
+  TextColumn get authorId => text()();
+  TextColumn get kind => textEnum<GarmentNoteKind>()();
+  TextColumn get issueType => textEnum<GarmentIssueType>().nullable()();
+  TextColumn get body => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get resolvedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DataClassName('OfflineActionQueueEntry')
 class OfflineActionQueues extends Table {
   TextColumn get id => text()();

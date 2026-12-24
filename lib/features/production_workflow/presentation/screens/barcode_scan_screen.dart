@@ -29,7 +29,7 @@ typedef ScanCameraBuilder =
     Widget Function(BuildContext context, ValueChanged<String> onCode);
 
 /// What the result sheet asks the screen to do next.
-enum _SheetExit { advance, viewOrder }
+enum _SheetExit { advance, openJob }
 
 /// Full-screen barcode scan (built to `Barcode Scan.html`): camera + corner
 /// reticle, manual entry, torch; a hit opens the garment preview sheet.
@@ -109,8 +109,8 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
           toStage: next,
           doneLabel: 'scan_next'.tr(),
         );
-      } else if (exit == _SheetExit.viewOrder) {
-        await context.push(Routes.orderDetail(garment.orderId));
+      } else if (exit == _SheetExit.openJob) {
+        await context.push(Routes.jobCard(garment.orderItemId));
       }
     } finally {
       _lastAt = DateTime.now(); // fresh grace period after the sheet closes
@@ -879,9 +879,9 @@ class _ResultSheet extends StatelessWidget {
           width: double.infinity,
           height: 46,
           child: TextButton(
-            onPressed: () => Navigator.of(context).pop(_SheetExit.viewOrder),
+            onPressed: () => Navigator.of(context).pop(_SheetExit.openJob),
             child: Text(
-              'scan_view_order'.tr(),
+              'scan_open_job'.tr(),
               style: const TextStyle(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,

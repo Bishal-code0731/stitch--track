@@ -30,6 +30,7 @@ import '../../features/orders/presentation/screens/new_order_garments_screen.dar
 import '../../features/orders/presentation/screens/new_order_measurements_screen.dart';
 import '../../features/orders/presentation/screens/new_order_review_screen.dart';
 import '../../features/production_workflow/presentation/screens/barcode_scan_screen.dart';
+import '../../features/production_workflow/presentation/screens/job_card_screen.dart';
 import '../../features/production_workflow/presentation/screens/production_shell_screen.dart';
 
 /// Route path constants — reference these, never raw path strings.
@@ -61,6 +62,8 @@ abstract final class Routes {
   static String customerProfile(String customerId) => '/customers/$customerId';
   static const String orderDetailPattern = '/orders/:orderId';
   static String orderDetail(String orderId) => '/orders/$orderId';
+  static const String jobCardPattern = '/jobs/:orderItemId';
+  static String jobCard(String orderItemId) => '/jobs/$orderItemId';
   static const String editOrderPattern = '/orders/:orderId/edit';
   static String editOrder(String orderId) => '/orders/$orderId/edit';
   static const String collectBalancePattern = '/orders/:orderId/collect';
@@ -224,6 +227,11 @@ GoRouter buildAppRouter({
       GoRoute(
         path: Routes.scan,
         builder: (context, state) => const BarcodeScanScreen(),
+      ),
+      GoRoute(
+        path: Routes.jobCardPattern,
+        builder: (context, state) =>
+            JobCardScreen(orderItemId: state.pathParameters['orderItemId']!),
       ),
       GoRoute(
         path: Routes.newOrder,
