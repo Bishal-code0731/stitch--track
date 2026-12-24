@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/database/enums.dart';
+import '../services/stage_transition_service.dart';
 
 /// What the scan preview shows for a garment found by its barcode.
 @immutable
@@ -35,13 +36,8 @@ class ScannedGarment {
 
 /// The production step after [stage]; Ready → Delivered is the counter's
 /// dispatch, so production stops at Ready.
-OrderStatus? nextProductionStage(OrderStatus stage) => switch (stage) {
-  OrderStatus.booked => OrderStatus.cutting,
-  OrderStatus.cutting => OrderStatus.stitching,
-  OrderStatus.stitching => OrderStatus.trial,
-  OrderStatus.trial => OrderStatus.ready,
-  OrderStatus.ready || OrderStatus.delivered || OrderStatus.cancelled => null,
-};
+OrderStatus? nextProductionStage(OrderStatus stage) =>
+    stage == OrderStatus.ready ? null : lifecycleNextStage(stage);
 
 /// Scanner output and typed codes are matched the same way: trimmed, upper-case.
 String normalizeBarcode(String raw) => raw.trim().toUpperCase();

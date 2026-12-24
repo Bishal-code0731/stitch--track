@@ -13,10 +13,11 @@ import '../../domain/entities/order_pricing.dart';
 import '../../domain/entities/order_requests.dart';
 import '../../domain/entities/stage_timeline.dart';
 import '../../domain/repositories/order_repository.dart';
-import '../../../notifications/domain/message_template.dart';
+import '../../../notifications/data/local/whatsapp_outbox.dart';
 import '../../../payments/data/local/receipt_numbers.dart';
 import '../../../payments/domain/entities/net_paid.dart';
 import 'order_mappers.dart';
+import 'stage_writer.dart';
 
 /// Drift-backed [OrderRepository] — the only implementation before Phase 09.
 class LocalOrderRepository implements OrderRepository {
@@ -210,68 +211,18 @@ class LocalOrderRepository implements OrderRepository {
     String orderId,
     String orderNo,
     String customerId,
-  ) => _queueMessage(
+  ) async => queueWhatsApp(
+    _db,
     orderId: orderId,
-    orderNo: orderNo,
-    customerId: customerId,
     event: WhatsAppEventType.orderConfirmed,
+    uuid: _uuid,
+    message: await renderWhatsApp(
+      _db,
+      event: WhatsAppEventType.orderConfirmed,
+      orderNo: orderNo,
+      customerId: customerId,
+    ),
   );
-
-  /// Stage wording used inside customer messages (template bodies are English).
-  static const _stageForCustomer = {
-    OrderStatus.booked: 'booked',
-    OrderStatus.cutting: 'in cutting',
-    OrderStatus.stitching: 'being stitched',
-    OrderStatus.trial: 'ready for trial',
-    OrderStatus.ready: 'ready for pickup',
-    OrderStatus.delivered: 'delivered',
-    OrderStatus.cancelled: 'cancelled',
-  };
-
-  /// Default bodies when no active template exists for an event.
-  static const _fallbackBodies = {
-    WhatsAppEventType.orderConfirmed: 'Your order {order_no} is confirmed.',
-    WhatsAppEventType.trialReminder:
-        'Reminder: trial for order {order_no} on {date}.',
-    WhatsAppEventType.readyForPickup: 'Your order {order_no} is ready.',
-    WhatsAppEventType.custom:
-        'Hi {customer_name}, an update on your order {order_no}: {stage}. — {shop_name}',
-  };
-
-  /// Renders the active template for [event] and writes a `scheduled` WhatsApp row.
-  Future<void> _queueMessage({
-    required String orderId,
-    required String orderNo,
-    required String customerId,
-    required WhatsAppEventType event,
-    Map<String, String> extra = const {},
-  }) async {
-    final templates = await _db.whatsAppTemplateDao.getAll();
-    final template = templates
-        .where((t) => t.isActive && t.eventType == event)
-        .firstOrNull;
-    final customer = await _db.customerDao.getById(customerId);
-    final shop = (await _db.shopProfileDao.getAll()).firstOrNull;
-    final body =
-        renderMessageTemplate(template?.bodyEn ?? _fallbackBodies[event]!, {
-          'customer_name': customer?.name ?? '',
-          'order_no': orderNo,
-          'shop_name': shop?.shopName ?? '',
-          ...extra,
-        });
-    await _db.notificationDao.insertRow(
-      NotificationsCompanion.insert(
-        id: _uuid.v4(),
-        orderId: orderId,
-        channel: MessageChannel.whatsapp,
-        triggerType: event.name,
-        templateId: Value(template?.id),
-        body: body,
-        status: MessageStatus.scheduled,
-        retryCount: 0,
-      ),
-    );
-  }
 
   @override
   Future<List<StatusChangeEntity>> getStatusHistory(String orderId) async {
@@ -419,17 +370,21 @@ class LocalOrderRepository implements OrderRepository {
   }) async {
     final order = await _db.orderDao.getById(orderId);
     if (order == null) throw OrderNotFoundException(orderId);
-    final date = order.trialDate ?? order.deliveryDate;
-    await _queueMessage(
+    await queueWhatsApp(
+      _db,
       orderId: orderId,
-      orderNo: order.orderNo,
-      customerId: order.customerId,
       event: event,
-      extra: {
-        'date':
-            '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-        'stage': _stageForCustomer[order.status]!,
-      },
+      uuid: _uuid,
+      message: await renderWhatsApp(
+        _db,
+        event: event,
+        orderNo: order.orderNo,
+        customerId: order.customerId,
+        extra: {
+          'date': messageDate(order.trialDate ?? order.deliveryDate),
+          'stage': customerStageWording(order.status, 'en'),
+        },
+      ),
     );
   }
 
@@ -546,20 +501,14 @@ class LocalOrderRepository implements OrderRepository {
     return _db.transaction(() async {
       // Every garment moves to Cancelled; the audit note rides on its history row.
       for (final item in items) {
-        await _db.orderStatusHistoryDao.insertRow(
-          OrderStatusHistoriesCompanion.insert(
-            id: _uuid.v4(),
-            orderItemId: item.id,
-            fromStatus: item.stage,
-            toStatus: OrderStatus.cancelled,
-            changedBy: cancelledBy,
-            changedAt: now,
-            notes: Value(trimmedNote),
-            whatsappTriggered: false,
-          ),
-        );
-        await _db.orderItemDao.insertRow(
-          item.copyWith(stage: OrderStatus.cancelled).toCompanion(false),
+        await writeItemStage(
+          _db,
+          item: item,
+          to: OrderStatus.cancelled,
+          changedBy: cancelledBy,
+          at: now,
+          note: trimmedNote,
+          uuid: _uuid,
         );
       }
 
@@ -632,47 +581,6 @@ class LocalOrderRepository implements OrderRepository {
   }
 
   static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
-
-  @override
-  Future<OrderWithItems> updateItemStage({
-    required String orderItemId,
-    required OrderStatus toStage,
-    required String changedBy,
-    String? note,
-    bool whatsappTriggered = false,
-  }) async {
-    final item = await _db.orderItemDao.getById(orderItemId);
-    if (item == null) throw OrderNotFoundException(orderItemId);
-
-    return _db.transaction(() async {
-      await _db.orderStatusHistoryDao.insertRow(
-        OrderStatusHistoriesCompanion.insert(
-          id: _uuid.v4(),
-          orderItemId: orderItemId,
-          fromStatus: item.stage,
-          toStatus: toStage,
-          changedBy: changedBy,
-          changedAt: DateTime.now(),
-          notes: Value(note),
-          whatsappTriggered: whatsappTriggered,
-        ),
-      );
-      await _db.orderItemDao.insertRow(
-        item.copyWith(stage: toStage).toCompanion(false),
-      );
-
-      // Re-roll-up the parent order's status from all its items.
-      final siblings = await _db.orderItemDao.getByOrder(item.orderId);
-      final rolled = rollUpOrderStatus(siblings.map((s) => s.stage));
-      final order = await _db.orderDao.getById(item.orderId);
-      if (order != null && order.status != rolled) {
-        await _db.orderDao.insertRow(
-          order.copyWith(status: rolled).toCompanion(false),
-        );
-      }
-      return (await getOrderById(item.orderId))!;
-    });
-  }
 
   @override
   Future<OrderWithItems> reassignBranch({

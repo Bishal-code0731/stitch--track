@@ -16,11 +16,10 @@ import '../../../../core/services/barcode_service.dart';
 import '../../../../core/theme/colors.dart';
 import '../../../../core/widgets/app_avatar.dart';
 import '../../../../core/widgets/app_toast.dart';
-import '../../../auth/presentation/providers/auth_providers.dart';
-import '../../../orders/presentation/providers/order_providers.dart';
 import '../../../orders/presentation/widgets/stage_pill.dart';
 import '../../domain/entities/scanned_garment.dart';
 import '../providers/worker_queue_providers.dart';
+import '../widgets/confirm_stage_sheet.dart';
 
 const _green = Color(0xFF16A34A);
 const _scene = Color(0xFF0E1116);
@@ -30,7 +29,7 @@ typedef ScanCameraBuilder =
     Widget Function(BuildContext context, ValueChanged<String> onCode);
 
 /// What the result sheet asks the screen to do next.
-enum _SheetExit { scanNext, viewOrder }
+enum _SheetExit { advance, viewOrder }
 
 /// Full-screen barcode scan (built to `Barcode Scan.html`): camera + corner
 /// reticle, manual entry, torch; a hit opens the garment preview sheet.
@@ -101,7 +100,16 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
         builder: (_) => _ResultSheet(garment: garment),
       );
       if (!mounted) return;
-      if (exit == _SheetExit.viewOrder) {
+      final next = garment.nextStage;
+      if (exit == _SheetExit.advance && next != null) {
+        // Confirming goes through the stage-transition service; "Done" means scan on.
+        await showConfirmStageSheet(
+          context,
+          orderItemId: garment.orderItemId,
+          toStage: next,
+          doneLabel: 'scan_next'.tr(),
+        );
+      } else if (exit == _SheetExit.viewOrder) {
         await context.push(Routes.orderDetail(garment.orderId));
       }
     } finally {
@@ -699,58 +707,24 @@ class _Grabber extends StatelessWidget {
 }
 
 /// Garment preview after a hit: identity, customer, stage track, and
-/// "Advance to next stage"; then the "Stage updated" confirmation.
-class _ResultSheet extends ConsumerStatefulWidget {
+/// "Advance to next stage" (which hands over to the Confirm Stage sheet).
+class _ResultSheet extends StatelessWidget {
   const _ResultSheet({required this.garment});
 
   final ScannedGarment garment;
 
   @override
-  ConsumerState<_ResultSheet> createState() => _ResultSheetState();
-}
-
-class _ResultSheetState extends ConsumerState<_ResultSheet> {
-  bool _saving = false;
-  OrderStatus? _movedTo;
-
-  Future<void> _advance(OrderStatus next) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      final user = await ref.read(authSessionProvider.future);
-      if (user == null) return;
-      await ref
-          .read(orderRepositoryProvider)
-          .updateItemStage(
-            orderItemId: widget.garment.orderItemId,
-            toStage: next,
-            changedBy: user.id,
-          );
-      ref.invalidate(myWorkerQueueProvider);
-      if (mounted) setState(() => _movedTo = next);
-    } catch (_) {
-      if (mounted) showAppToast(context, 'scan_failed'.tr());
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final lang = context.locale.languageCode;
-    final g = widget.garment;
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-        child: _movedTo == null
-            ? _matched(g, lang)
-            : _advanced(g, lang, _movedTo!),
+        child: _matched(context, garment, context.locale.languageCode),
       ),
     );
   }
 
-  Widget _matched(ScannedGarment g, String lang) {
+  Widget _matched(BuildContext context, ScannedGarment g, String lang) {
     final next = g.nextStage;
     final colors = g.stage.colors;
     return Column(
@@ -846,7 +820,7 @@ class _ResultSheetState extends ConsumerState<_ResultSheet> {
             height: 56,
             child: FilledButton(
               key: const Key('scan-advance'),
-              onPressed: _saving ? null : () => _advance(next),
+              onPressed: () => Navigator.of(context).pop(_SheetExit.advance),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.amber,
                 foregroundColor: AppColors.navyDark,
@@ -854,39 +828,30 @@ class _ResultSheetState extends ConsumerState<_ResultSheet> {
                   borderRadius: BorderRadius.circular(15),
                 ),
               ),
-              child: _saving
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: AppColors.navyDark,
-                      ),
-                    )
-                  : FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        children: [
-                          Text(
-                            'scan_advance'.tr(),
-                            style: const TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Icon(Icons.arrow_forward, size: 20),
-                          const SizedBox(width: 4),
-                          Text(
-                            next.labelKey.tr(),
-                            style: const TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: [
+                    Text(
+                      'scan_advance'.tr(),
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    const Icon(Icons.arrow_forward, size: 20),
+                    const SizedBox(width: 4),
+                    Text(
+                      next.labelKey.tr(),
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           )
         else
@@ -921,80 +886,6 @@ class _ResultSheetState extends ConsumerState<_ResultSheet> {
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
                 color: AppColors.navy,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _advanced(ScannedGarment g, String lang, OrderStatus moved) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const _Grabber(),
-        Container(
-          width: 72,
-          height: 72,
-          decoration: const BoxDecoration(
-            color: Color(0xFFE2F4E9),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.check, size: 40, color: _green),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'scan_done'.tr(),
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.w800,
-            color: AppColors.ink,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text.rich(
-          TextSpan(
-            text: '${g.garment(lang)} · ${'scan_moved'.tr()} ',
-            children: [
-              TextSpan(
-                text: moved.labelKey.tr(),
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: moved.colors.color,
-                ),
-              ),
-            ],
-          ),
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.mutedText,
-          ),
-        ),
-        const SizedBox(height: 18),
-        _StageTrack(current: moved, next: nextProductionStage(moved)),
-        const SizedBox(height: 18),
-        SizedBox(
-          width: double.infinity,
-          height: 56,
-          child: FilledButton.icon(
-            key: const Key('scan-next'),
-            onPressed: () => Navigator.of(context).pop(_SheetExit.scanNext),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.navy,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
-              ),
-            ),
-            icon: const Icon(Icons.document_scanner_outlined, size: 21),
-            label: Text(
-              'scan_next'.tr(),
-              style: const TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
               ),
             ),
           ),

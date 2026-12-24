@@ -24,14 +24,6 @@ abstract interface class OrderRepository {
     bool refundAdvance = false,
   });
 
-  Future<OrderWithItems> updateItemStage({
-    required String orderItemId,
-    required OrderStatus toStage,
-    required String changedBy,
-    String? note,
-    bool whatsappTriggered = false,
-  });
-
   /// Moves an order to another branch (Admin) and audits it.
   Future<OrderWithItems> reassignBranch({
     required String orderId,

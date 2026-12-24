@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/local/local_garment_scan_repository.dart';
+import '../../data/local/local_stage_transition_service.dart';
 import '../../data/local/local_worker_queue_repository.dart';
 import '../../domain/entities/worker_job.dart';
 import '../../domain/repositories/garment_scan_repository.dart';
 import '../../domain/repositories/worker_queue_repository.dart';
+import '../../domain/services/stage_transition_service.dart';
 
 final workerQueueRepositoryProvider = Provider<WorkerQueueRepository>((ref) {
   return LocalWorkerQueueRepository(ref.watch(appDatabaseProvider));
@@ -24,4 +26,9 @@ final myWorkerQueueProvider = FutureProvider.autoDispose<List<WorkerJob>>((
 /// Barcode → garment lookup shared by the camera scan and manual entry.
 final garmentScanRepositoryProvider = Provider<GarmentScanRepository>((ref) {
   return LocalGarmentScanRepository(ref.watch(appDatabaseProvider));
+});
+
+/// The one stage-change path (scan, Job Card, dispatch).
+final stageTransitionServiceProvider = Provider<StageTransitionService>((ref) {
+  return LocalStageTransitionService(ref.watch(appDatabaseProvider));
 });
