@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/widgets/role_shell_scaffold.dart';
+import 'my_work_screen.dart';
 import 'worker_home_screen.dart';
 
 /// Production Worker role shell: Queue / Scan / My work / Profile (see `docs/03-design-system.md`).
@@ -36,7 +37,8 @@ class ProductionShellScreen extends StatelessWidget {
           icon: Icons.check_box_outlined,
           selectedIcon: Icons.check_box,
           label: 'shell_tab_my_work'.tr(),
-          body: ShellTabPlaceholder(label: 'shell_tab_my_work'.tr()),
+          ownAppBar: true,
+          body: const MyWorkScreen(),
         ),
         ShellTab(
           icon: Icons.person_outline,

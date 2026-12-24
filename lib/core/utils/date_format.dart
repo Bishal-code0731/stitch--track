@@ -45,3 +45,11 @@ String formatDayMonth(DateTime date, Locale locale) {
   final month = (ne ? _neMonths : _enMonths)[date.month - 1];
   return '${numerals(date.day, locale)} $month';
 }
+
+/// Formats a time as `9:05 AM` (Devanagari digits in Nepali, AM/PM kept as
+/// in the design).
+String formatClock(DateTime time, Locale locale) {
+  final h = time.hour % 12 == 0 ? 12 : time.hour % 12;
+  final m = time.minute.toString().padLeft(2, '0');
+  return '${numerals('$h:$m', locale)} ${time.hour < 12 ? 'AM' : 'PM'}';
+}

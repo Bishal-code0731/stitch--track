@@ -46,7 +46,8 @@ class JobCardScreen extends ConsumerWidget {
   void _refresh(WidgetRef ref) {
     ref
       ..invalidate(jobCardProvider(orderItemId))
-      ..invalidate(myWorkerQueueProvider);
+      ..invalidate(myWorkerQueueProvider)
+      ..invalidate(myCompletedJobsProvider);
   }
 
   Future<void> _advance(

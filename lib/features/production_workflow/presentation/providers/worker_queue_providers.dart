@@ -4,12 +4,15 @@ import '../../../../core/database/app_database.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/local/local_garment_scan_repository.dart';
 import '../../data/local/local_job_card_repository.dart';
+import '../../data/local/local_my_work_repository.dart';
 import '../../data/local/local_stage_transition_service.dart';
 import '../../data/local/local_worker_queue_repository.dart';
+import '../../domain/entities/completed_job.dart';
 import '../../domain/entities/worker_job.dart';
 import '../../domain/entities/job_card.dart';
 import '../../domain/repositories/garment_scan_repository.dart';
 import '../../domain/repositories/job_card_repository.dart';
+import '../../domain/repositories/my_work_repository.dart';
 import '../../domain/repositories/worker_queue_repository.dart';
 import '../../domain/services/stage_transition_service.dart';
 
@@ -45,3 +48,17 @@ final jobCardProvider = FutureProvider.autoDispose.family<JobCard?, String>(
   (ref, orderItemId) =>
       ref.watch(jobCardRepositoryProvider).getJobCard(orderItemId),
 );
+
+/// The worker's finished cutting/stitching work (My Work).
+final myWorkRepositoryProvider = Provider<MyWorkRepository>((ref) {
+  return LocalMyWorkRepository(ref.watch(appDatabaseProvider));
+});
+
+/// The signed-in worker's completed jobs, newest first.
+final myCompletedJobsProvider = FutureProvider.autoDispose<List<CompletedJob>>((
+  ref,
+) async {
+  final user = ref.watch(authSessionProvider).value;
+  if (user == null) return const [];
+  return ref.watch(myWorkRepositoryProvider).getCompletedJobs(user.id);
+});

@@ -55,4 +55,7 @@ abstract final class AppConfig {
 
   /// Worker queue: a job due within this many days (and not yet overdue) is flagged priority.
   static const int workerPriorityDueDays = 2;
+
+  /// First day of the week for "this week" stats (Nepal: Sunday).
+  static const int weekStartDay = DateTime.sunday;
 }

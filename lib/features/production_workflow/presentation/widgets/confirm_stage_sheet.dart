@@ -92,6 +92,7 @@ class _ConfirmStageSheetState extends ConsumerState<ConfirmStageSheet> {
             lang: lang,
           );
       ref.invalidate(myWorkerQueueProvider);
+      ref.invalidate(myCompletedJobsProvider);
       if (mounted) setState(() => _done = result);
     } on InvalidStageTransitionException {
       if (mounted) setState(() => _error = 'confirm_stage_stale'.tr());

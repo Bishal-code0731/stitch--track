@@ -648,5 +648,17 @@
   "trial_ok_msg": "Garment ready for delivery",
   "trial_ok_msg_sub": "Customer will be notified on WhatsApp",
   "trial_alter_msg": "Sent back for alteration",
-  "trial_alter_msg_sub": "New trial set · customer notified"
+  "trial_alter_msg_sub": "New trial set · customer notified",
+
+  "my_work_title": "My work",
+  "my_work_today": "Today",
+  "my_work_yesterday": "Yesterday",
+  "my_work_week": "This week",
+  "my_work_month": "Month",
+  "my_work_completed": "Completed",
+  "my_work_cut": "Cut",
+  "my_work_stitched": "Stitched",
+  "my_work_streak": "day streak",
+  "my_work_history": "Completed history",
+  "my_work_none": "No completed work yet"
 }

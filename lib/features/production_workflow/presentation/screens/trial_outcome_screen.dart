@@ -160,6 +160,7 @@ class _TrialFormState extends ConsumerState<_TrialForm> {
       // The Job Card refreshes itself on pop(true); reloading it here would
       // swap this form out (no longer at Trial) before it can pop.
       ref.invalidate(myWorkerQueueProvider);
+      ref.invalidate(myCompletedJobsProvider);
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,

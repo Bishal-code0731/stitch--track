@@ -85,6 +85,7 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
               onScan: () async {
                 await context.push(Routes.scan);
                 ref.invalidate(myWorkerQueueProvider);
+                ref.invalidate(myCompletedJobsProvider);
               },
               greetingName: firstName,
               initials: initials,

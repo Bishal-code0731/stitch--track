@@ -12,6 +12,7 @@ import '../../../orders/data/local/stage_writer.dart';
 import '../../../orders/domain/entities/measurement_utils.dart';
 import '../../../orders/domain/entities/order_exceptions.dart';
 import '../../domain/services/stage_transition_service.dart';
+import 'assignment_tracker.dart';
 
 /// Drift-backed [StageTransitionService].
 class LocalStageTransitionService implements StageTransitionService {
@@ -99,14 +100,24 @@ class LocalStageTransitionService implements StageTransitionService {
     // Re-checked inside the transaction so a stale preview can't skip a stage.
     final (item, order) = await _load(orderItemId, toStage);
     final trimmed = (note?.trim().isEmpty ?? true) ? null : note!.trim();
+    final now = DateTime.now();
     await writeItemStage(
       _db,
       item: item,
       to: toStage,
       changedBy: changedBy,
-      at: DateTime.now(),
+      at: now,
       note: trimmed,
       whatsappTriggered: notifyCustomer,
+      uuid: _uuid,
+    );
+    await trackAssignments(
+      _db,
+      item: item,
+      from: item.stage,
+      to: toStage,
+      changedBy: changedBy,
+      at: now,
       uuid: _uuid,
     );
 
@@ -207,6 +218,15 @@ class LocalStageTransitionService implements StageTransitionService {
         at: now,
         note: trimmed,
         whatsappTriggered: notifyCustomer,
+        uuid: _uuid,
+      );
+      await trackAssignments(
+        _db,
+        item: current,
+        from: OrderStatus.trial,
+        to: to,
+        changedBy: changedBy,
+        at: now,
         uuid: _uuid,
       );
       await _rollUp(order);

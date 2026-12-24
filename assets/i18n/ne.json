@@ -648,5 +648,17 @@
   "trial_ok_msg": "पोशाक डेलिभरीको लागि तयार",
   "trial_ok_msg_sub": "ग्राहकलाई WhatsApp मा सूचना जान्छ",
   "trial_alter_msg": "फेरबदलको लागि पठाइयो",
-  "trial_alter_msg_sub": "नयाँ ट्रायल तय · ग्राहकलाई सूचना"
+  "trial_alter_msg_sub": "नयाँ ट्रायल तय · ग्राहकलाई सूचना",
+
+  "my_work_title": "मेरो काम",
+  "my_work_today": "आज",
+  "my_work_yesterday": "हिजो",
+  "my_work_week": "यो हप्ता",
+  "my_work_month": "महिना",
+  "my_work_completed": "सम्पन्न",
+  "my_work_cut": "कटाई",
+  "my_work_stitched": "सिलाई",
+  "my_work_streak": "दिन निरन्तर",
+  "my_work_history": "सम्पन्न इतिहास",
+  "my_work_none": "अहिलेसम्म कुनै काम छैन"
 }

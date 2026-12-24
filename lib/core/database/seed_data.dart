@@ -399,8 +399,10 @@ Future<void> seedDatabase(
   // Assignments, history, payments, message, audit, offline queue
   await db.batch((b) {
     // worker1's queue: 4 open jobs (oi-5a is still Booked, assigned for
-    // cutting) + one finished cutting job; worker2 only has finished work
-    // and an open assignment on a delivered garment (never queued).
+    // cutting). worker1's finished work (My Work), relative to t: stitched
+    // today, cut yesterday, cut 2 days ago (a 3-day streak), cut 5 days ago,
+    // cut 25 days ago. worker2 only has finished work and an open
+    // assignment on a delivered garment (never queued).
     OrderItemAssignmentsCompanion assign(
       String id,
       String itemId,
@@ -440,6 +442,38 @@ Future<void> seedDatabase(
         started: days(-1),
       ),
       assign('as-4', 'oi-2a', 'u-worker1', OrderStatus.trial),
+      assign(
+        'as-8',
+        'oi-2a',
+        'u-worker1',
+        OrderStatus.cutting,
+        started: days(-4),
+        completed: days(-2).add(const Duration(hours: 5)),
+      ),
+      assign(
+        'as-9',
+        'oi-2a',
+        'u-worker1',
+        OrderStatus.stitching,
+        started: days(-2),
+        completed: t.subtract(const Duration(minutes: 90)),
+      ),
+      assign(
+        'as-10',
+        'oi-3a',
+        'u-worker1',
+        OrderStatus.cutting,
+        started: days(-7),
+        completed: days(-5),
+      ),
+      assign(
+        'as-11',
+        'oi-4a',
+        'u-worker1',
+        OrderStatus.cutting,
+        started: days(-27),
+        completed: days(-25),
+      ),
       assign('as-5', 'oi-5a', 'u-worker1', OrderStatus.cutting),
       assign(
         'as-6',
