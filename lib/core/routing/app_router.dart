@@ -29,6 +29,7 @@ import '../../features/orders/presentation/screens/new_order_customer_screen.dar
 import '../../features/orders/presentation/screens/new_order_garments_screen.dart';
 import '../../features/orders/presentation/screens/new_order_measurements_screen.dart';
 import '../../features/orders/presentation/screens/new_order_review_screen.dart';
+import '../../features/production_workflow/presentation/screens/barcode_scan_screen.dart';
 import '../../features/production_workflow/presentation/screens/production_shell_screen.dart';
 
 /// Route path constants — reference these, never raw path strings.
@@ -50,6 +51,7 @@ abstract final class Routes {
   static const String admin = '/admin';
   static const String counter = '/counter';
   static const String production = '/production';
+  static const String scan = '/scan';
   static const String newOrder = '/new-order';
   static const String newOrderGarments = '/new-order/garments';
   static const String newOrderMeasurements = '/new-order/measurements';
@@ -218,6 +220,10 @@ GoRouter buildAppRouter({
       GoRoute(
         path: Routes.production,
         builder: (context, state) => const ProductionShellScreen(),
+      ),
+      GoRoute(
+        path: Routes.scan,
+        builder: (context, state) => const BarcodeScanScreen(),
       ),
       GoRoute(
         path: Routes.newOrder,

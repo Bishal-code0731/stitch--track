@@ -557,5 +557,27 @@
   "detail_pay_refund": "Refund",
   "act_refund": "Refunded {amt} ({mode})",
 
-  "detail_edit_order": "Edit or cancel order"
+  "detail_edit_order": "Edit or cancel order",
+
+  "scan_title": "Scan",
+  "scan_close": "Close",
+  "scan_hint": "Point at the garment label",
+  "scan_no_camera": "Camera unavailable — enter the code manually",
+  "scan_manual": "Enter code manually",
+  "scan_torch": "Torch",
+  "scan_matched": "Garment matched",
+  "scan_current": "Current stage",
+  "scan_advance": "Advance to next stage",
+  "scan_view_order": "View order",
+  "scan_moved": "Moved to",
+  "scan_next": "Scan next garment",
+  "scan_manual_title": "Enter barcode",
+  "scan_manual_sub": "Type the code printed on the garment tag",
+  "scan_find": "Find garment",
+  "scan_done": "Stage updated",
+  "scan_not_found": "No garment found for {code}",
+  "scan_no_next": "Nothing left for production — the counter handles delivery.",
+  "scan_cancelled": "This garment's order was cancelled.",
+  "scan_call": "Call customer",
+  "scan_failed": "Couldn't update the stage. Please try again."
 }

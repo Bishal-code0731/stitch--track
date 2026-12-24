@@ -66,7 +66,10 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final history =
         ref.watch(orderHistoryProvider(widget.orderId)).value ?? const [];
     // Admin variant: branch chip, reassign, Activity tab, edit past Stitching.
-    final isAdmin = ref.watch(authSessionProvider).value?.isAdmin ?? false;
+    final user = ref.watch(authSessionProvider).value;
+    final isAdmin = user?.isAdmin ?? false;
+    // Workers reach this via scan "View order"; edit/cancel stays counter/admin-only.
+    final canEdit = user?.isProductionWorker != true;
     final branches =
         ref.watch(branchesProvider).value ?? const <BranchEntity>[];
     final tabs = [
@@ -97,7 +100,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               NavyScreenHeader(
                 title: b.order.orderNo,
                 actions: [
-                  if (_canEdit(b) || _canReassign(isAdmin, branches))
+                  if ((canEdit && _canEdit(b)) ||
+                      _canReassign(isAdmin, branches))
                     HeaderIconButton(
                       icon: Icons.more_horiz,
                       tooltip: 'detail_more'.tr(),

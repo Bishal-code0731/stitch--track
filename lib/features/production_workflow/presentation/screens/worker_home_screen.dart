@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -80,6 +82,10 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
         child: Column(
           children: [
             _Header(
+              onScan: () async {
+                await context.push(Routes.scan);
+                ref.invalidate(myWorkerQueueProvider);
+              },
               greetingName: firstName,
               initials: initials,
               branchName: branchName ?? '',
@@ -124,12 +130,14 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
 
 class _Header extends StatelessWidget {
   const _Header({
+    required this.onScan,
     required this.greetingName,
     required this.initials,
     required this.branchName,
     required this.lang,
   });
 
+  final Future<void> Function() onScan;
   final String greetingName;
   final String initials;
   final String branchName;
@@ -193,7 +201,7 @@ class _Header extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-            child: _ScanButton(lang: lang),
+            child: _ScanButton(lang: lang, onScan: onScan),
           ),
         ],
       ),
@@ -283,9 +291,12 @@ class _LangButton extends ConsumerWidget {
 
 /// The navy gradient "Scan barcode" CTA.
 class _ScanButton extends StatefulWidget {
-  const _ScanButton({required this.lang});
+  const _ScanButton({required this.lang, required this.onScan});
 
   final String lang;
+
+  /// Opens the scanner; resolves when the worker comes back.
+  final Future<void> Function() onScan;
 
   @override
   State<_ScanButton> createState() => _ScanButtonState();
@@ -305,17 +316,17 @@ class _ScanButtonState extends State<_ScanButton>
     super.dispose();
   }
 
-  void _scan() {
+  /// Animates the tile while the scanner is open.
+  Future<void> _scan() async {
     if (_scanning) return;
     setState(() => _scanning = true);
-    _line.repeat(reverse: true);
-    Future.delayed(const Duration(milliseconds: 1400), () {
-      if (!mounted) return;
-      _line
-        ..stop()
-        ..reset();
-      setState(() => _scanning = false);
-    });
+    unawaited(_line.repeat(reverse: true));
+    await widget.onScan();
+    if (!mounted) return;
+    _line
+      ..stop()
+      ..reset();
+    setState(() => _scanning = false);
   }
 
   @override

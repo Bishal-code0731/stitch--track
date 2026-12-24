@@ -15,6 +15,7 @@ class ShellTab {
     this.selectedIcon,
     this.ownAppBar = false,
     this.floatingActionButton,
+    this.onTap,
   });
 
   final IconData icon;
@@ -26,6 +27,9 @@ class ShellTab {
 
   /// Floating action button shown only while this tab is active (e.g.
   final Widget? floatingActionButton;
+
+  /// When set, tapping the tab runs this (e.g. opens a full-screen route) instead of switching to it.
+  final void Function(BuildContext context)? onTap;
 }
 
 class RoleShellScaffold extends StatefulWidget {
@@ -90,7 +94,14 @@ class _RoleShellScaffoldState extends State<RoleShellScaffold> {
         ),
         child: NavigationBar(
           selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
+          onDestinationSelected: (i) {
+            final open = tabs[i].onTap;
+            if (open != null) {
+              open(context);
+            } else {
+              setState(() => _index = i);
+            }
+          },
           destinations: [
             for (final tab in tabs)
               NavigationDestination(

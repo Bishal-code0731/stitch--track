@@ -28,5 +28,7 @@ class AuthUser {
 
   bool get isAdmin => roleName == 'Admin';
 
+  bool get isProductionWorker => roleName == 'Production Worker';
+
   bool get hasMultipleBranches => branchIds.length > 1;
 }

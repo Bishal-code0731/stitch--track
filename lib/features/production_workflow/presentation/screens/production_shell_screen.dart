@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/routing/app_router.dart';
 import '../../../../core/widgets/role_shell_scaffold.dart';
 import 'worker_home_screen.dart';
 
@@ -25,7 +27,9 @@ class ProductionShellScreen extends StatelessWidget {
           // Mockup IcScan: a barcode scan frame.
           icon: Icons.qr_code_scanner,
           label: 'shell_tab_scan'.tr(),
-          body: ShellTabPlaceholder(label: 'shell_tab_scan'.tr()),
+          // Opens the full-screen scanner rather than a tab body (camera off elsewhere).
+          onTap: (context) => context.push(Routes.scan),
+          body: const SizedBox.shrink(),
         ),
         ShellTab(
           // Mockup IcCheckSq: a checkmark inside a square.

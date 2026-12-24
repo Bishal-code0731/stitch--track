@@ -46,6 +46,9 @@ class BarcodeScannerView extends StatefulWidget {
     required this.onDetected,
     this.onRaw,
     this.formats = const [BarcodeFormat.code128],
+    this.controller,
+    this.continuous = false,
+    this.errorBuilder,
     super.key,
   });
 
@@ -57,19 +60,27 @@ class BarcodeScannerView extends StatefulWidget {
   /// Formats to detect.
   final List<BarcodeFormat> formats;
 
+  /// Optional external controller (torch, start/stop); [formats] is then the controller's.
+  final MobileScannerController? controller;
+
+  /// Report every new code instead of only the first (the caller de-duplicates).
+  final bool continuous;
+
+  /// Shown instead of the preview when the camera can't start.
+  final Widget Function(BuildContext, MobileScannerException)? errorBuilder;
+
   @override
   State<BarcodeScannerView> createState() => _BarcodeScannerViewState();
 }
 
 class _BarcodeScannerViewState extends State<BarcodeScannerView> {
-  late final MobileScannerController _controller = MobileScannerController(
-    formats: widget.formats,
-  );
+  late final MobileScannerController _controller =
+      widget.controller ?? MobileScannerController(formats: widget.formats);
   bool _handled = false;
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (widget.controller == null) _controller.dispose();
     super.dispose();
   }
 
@@ -78,7 +89,7 @@ class _BarcodeScannerViewState extends State<BarcodeScannerView> {
       final raw = barcode.rawValue;
       if (raw != null && raw.isNotEmpty) {
         widget.onRaw?.call(raw);
-        if (!_handled) {
+        if (widget.continuous || !_handled) {
           _handled = true;
           widget.onDetected(raw);
         }
@@ -89,6 +100,10 @@ class _BarcodeScannerViewState extends State<BarcodeScannerView> {
 
   @override
   Widget build(BuildContext context) {
-    return MobileScanner(controller: _controller, onDetect: _onDetect);
+    return MobileScanner(
+      controller: _controller,
+      onDetect: _onDetect,
+      errorBuilder: widget.errorBuilder,
+    );
   }
 }
